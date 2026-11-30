@@ -68,3 +68,8 @@
 ### Premios en el lobby
 
 - El lobby muestra los resultados recientes publicados del clan activo y ofrece acceso directo a la gestión a quienes tienen permiso de Avisos.
+
+### Verificación de registro y recuperación de cuenta
+
+- El registro comprueba cuatro cartas aleatorias en el mazo activo mediante el perfil de Supercell y abre Mi cuenta al terminar.
+- El login incorpora recuperación por Discord o WhatsApp y un enlace al Discord del proyecto configurable por superadmin. La sesión web se cierra tras cinco minutos sin interacción.

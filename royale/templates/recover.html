@@ -1,0 +1,27 @@
+{% extends "login.html" %}
+{% block title %}Recuperar cuenta · ClashBot{% endblock %}
+{% block auth_form %}
+<h1>Recuperar cuenta</h1>
+<p>Usá el Discord vinculado a tu cuenta o tu número registrado con el bot de WhatsApp de tu clan. Para recuperar por Discord, tenés que seguir en el servidor vinculado a ClashBot.</p>
+{% if approved %}
+<form class="form auth-form" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nueva contraseña<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="160" required></label>
+  <label>Repetí la contraseña<input name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="160" required></label>
+  <button>Guardar contraseña</button>
+</form>
+{% elif wa %}
+<p>Enviá este comando por privado al bot de WhatsApp de tu clan con el número vinculado.</p>
+<p><code>!recuperar {{ wa.code }}</code></p>
+<a class="button secondary" href="{{ url_for('recover') }}">Ya envié el comando</a>
+{% else %}
+{% if discord_login_available %}<a class="button arena-discord" href="{{ url_for('discord_login', recuperar=1) }}">Recuperar por Discord</a>{% endif %}
+<form class="form auth-form" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="start">
+  <label>Usuario<input name="login" autocomplete="username" maxlength="40" required></label>
+  <button class="secondary">Recuperar por WhatsApp</button>
+</form>
+{% endif %}
+<a class="back" href="{{ url_for('index') }}">Volver al inicio de sesión</a>
+{% endblock %}
+{% block login_invites %}{% endblock %}

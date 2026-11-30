@@ -9,7 +9,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 
-from . import card_catalog, clan_trends, participation_rules, rewards, tournaments, web_profiles
+from . import account_security, card_catalog, clan_trends, participation_rules, rewards, tournaments, web_profiles
 from .missions import SCHEMA as MISSION_SCHEMA
 
 SCHEMA = """
@@ -224,7 +224,7 @@ class Store:
         with self.db() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA + MISSION_SCHEMA + card_catalog.SCHEMA + rewards.SCHEMA + web_profiles.SCHEMA + participation_rules.SCHEMA
-                             + tournaments.SCHEMA + clan_trends.SCHEMA)
+                             + account_security.SCHEMA + tournaments.SCHEMA + clan_trends.SCHEMA)
         with self.db(write=True) as db:
             join_columns = {column["name"] for column in db.execute("PRAGMA table_info(wa_join)")}
             if "chosen" not in join_columns:

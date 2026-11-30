@@ -32,10 +32,10 @@
       <button class="arena-submit" type="submit">Entrar</button>
     </form>
     <div class="arena-access-options">
-      {% if discord_login_available %}
       <a class="button arena-discord" href="{{ url_for('discord_login') }}">{{ icon('discord') }} Entrar con Discord</a>
-      {% endif %}
       <a href="{{ url_for('register') }}">Crear cuenta</a>
+      <a href="{{ url_for('recover') }}">Recuperar cuenta</a>
+      {% if project_discord %}<a href="{{ project_discord }}">{{ icon('discord') }} Discord del proyecto</a>{% endif %}
     </div>
     
     {% endblock %}

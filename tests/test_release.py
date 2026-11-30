@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from unittest.mock import Mock, patch
 from urllib.parse import quote
 
-from royale import clan_trends, reports, rewards, tournament_discord, tournaments
+from royale import account_security, clan_trends, reports, rewards, tournament_discord, tournaments
 from royale.platforms import deck_interaction
 from royale.rankings import TZ, command_reply, midnight
 from royale.web import create_app
@@ -46,15 +46,64 @@ class ReleaseTest(unittest.TestCase):
         return {"tag": PLAYER, "clan": {"tag": clan, "name": "Equipo"}}
 
     def register(self):
-        with patch("royale.player_verification.player_profile", return_value=self.profile()):
-            response = self.form(self.client, "/registro", dict(login="jugador", password=PASSWORD,
-                                 password_confirmation=PASSWORD, clan=CLAN, player=PLAYER))
+        with self.store.db() as db:
+            cards = [row[0] for row in db.execute("SELECT id FROM card_catalog ORDER BY id LIMIT 16")]
+        profile = dict(self.profile(), currentDeck=[{"id": i} for i in cards[:8]], cards=[{"id": i} for i in cards])
+        fields = dict(login="jugador", password=PASSWORD, password_confirmation=PASSWORD, clan=CLAN, player=PLAYER)
+        with patch("royale.player_verification.player_profile", return_value=profile):
+            self.assertEqual(self.form(self.client, "/registro", fields).status_code, 400)
+            challenge = self.form(self.client, "/registro/mazo", dict(clan=CLAN, player=PLAYER, action="start"))
+            self.assertEqual(challenge.status_code, 200)
+            self.assertEqual(len(challenge.json["cards"]), 4)
+            checked = self.form(self.client, "/registro/mazo", dict(clan=CLAN, player=PLAYER, action="check"))
+            self.assertFalse(checked.json["verified"])
+            with self.store.db() as db:
+                expected = json.loads(db.execute("SELECT cards FROM deck_proofs").fetchone()[0])
+            profile["currentDeck"] = [{"id": i} for i in cards[:4] + expected]
+            checked = self.form(self.client, "/registro/mazo", dict(clan=CLAN, player=PLAYER, action="check"))
+            self.assertTrue(checked.json["verified"])
+            response = self.form(self.client, "/registro", fields)
         self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/cuenta#recuperacion"))
+
+    def test_idle_session_does_not_refresh_on_background_queries(self):
+        self.login(self.client)
+        with self.client.session_transaction() as session:
+            browser = session["browser"]
+        with self.store.db(write=True) as db:
+            db.execute("UPDATE browser_sessions SET touched=? WHERE id=?", (self.now - 290, browser))
+        self.assertEqual(self.client.get(self.path + "/datos").status_code, 200)
+        with self.store.db() as db:
+            self.assertEqual(db.execute("SELECT touched FROM browser_sessions WHERE id=?", (browser,)).fetchone()[0],
+                             self.now - 290)
+        self.assertEqual(self.form(self.client, "/sesion/actividad", {}).status_code, 204)
+        with self.store.db(write=True) as db:
+            db.execute("UPDATE browser_sessions SET touched=? WHERE id=?", (self.now - 301, browser))
+        self.assertEqual(self.client.get(self.path + "/datos").status_code, 302)
 
     def login(self, client, login="admin"):
         response = self.form(client, "/", dict(login=login, password=PASSWORD))
         self.assertEqual(response.status_code, 302)
         return response
+
+    def test_whatsapp_recovery_requires_membership_and_replaces_password(self):
+        self.register()
+        phone = "synthetic-contact-digest"
+        with self.store.db(write=True) as db:
+            user = db.execute("SELECT id FROM users WHERE login='jugador'").fetchone()[0]
+            db.execute("INSERT INTO recovery_phones VALUES (?,?,'0000')", (user, phone))
+            db.execute("INSERT INTO wa_players(clan,player,phone) VALUES (?,?,?)", (CLAN, PLAYER, phone))
+            db.execute("INSERT INTO members(clan,tag,name,present,joined,trophies,donations,received) VALUES (?,?,?,1,?,0,0,0)", (CLAN, PLAYER, "Jugador", self.now))
+        browser = self.app.test_client()
+        self.assertEqual(self.form(browser, "/recuperar", {"action": "start", "login": "jugador"}).status_code, 302)
+        with browser.session_transaction() as session:
+            code = session["wa_recovery"]
+        reset = {"password": "nueva-clave-local", "confirm": "nueva-clave-local"}
+        self.assertEqual(self.form(browser, "/recuperar", reset).status_code, 200)
+        self.assertFalse(account_security.approve_whatsapp(self.store, CLAN, phone, code, []))
+        self.assertTrue(account_security.approve_whatsapp(self.store, CLAN, phone, code, ["1@g.us"]))
+        self.assertEqual(self.form(browser, "/recuperar", reset).status_code, 302)
+        self.assertFalse(account_security.approve_whatsapp(self.store, CLAN, phone, code, ["1@g.us"]))
 
     def test_tournament_schedule_shared_snapshot_and_public_revocation(self):
         self.login(self.client)

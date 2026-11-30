@@ -40,6 +40,10 @@
 </aside>
 <header class="release-top"><div class="release-location">{{ icon('shield') }}<strong>{{ g.active_clan.name if g.active_clan and request.endpoint not in ('index', 'account') else 'ClashBot' }}</strong>{% if self.section_label()|trim %}<span class="muted">›</span><span id="release-section">{% block section_label %}{% endblock %}</span>{% endif %}</div><button class="quiet theme-button" id="site-theme" type="button" aria-pressed="false">Modo oscuro</button></header>
 {% endif %}
+{% if g.user %}
+<div id="session-activity" hidden data-endpoint="{{ url_for('session_activity') }}" data-login="{{ url_for('index') }}" data-csrf="{{ csrf }}"></div>
+<script defer src="{{ url_for('static', filename='session-activity.js') }}"></script>
+{% endif %}
 <main class="shell content">
   {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
   {% block content %}{% endblock %}

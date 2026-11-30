@@ -1,5 +1,6 @@
 import os
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -56,8 +57,11 @@ class MissionTest(unittest.TestCase):
             return get_ranking(db, CLAN, PARTICIPATION, day, day)
 
     def as_user(self, user):
+        browser = f"test-session-{user}"
+        with self.store.db(write=True) as db:
+            db.execute("INSERT OR REPLACE INTO browser_sessions VALUES (?,?,?)", (browser, user, int(time.time())))
         with self.client.session_transaction() as session:
-            session.update(uid=user, version=1, csrf="token")
+            session.update(uid=user, version=1, csrf="token", browser=browser)
 
     def test_group_threshold_and_no_double_awards_across_months(self):
         self.activate()

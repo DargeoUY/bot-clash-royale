@@ -1,7 +1,7 @@
 {% extends "login.html" %}
 {% block title %}Entrar con Discord · ClashBot{% endblock %}
 {% block auth_form %}
-<form class="form auth-form" method="post" action="{{ url_for('discord_login', registro=1 if registration else None) }}">
+<form class="form auth-form" method="post" action="{{ url_for('discord_login', registro=1 if registration else None, recuperar=1 if recovery else None) }}">
   <h1>{{ 'Registrarme con Discord' if registration else 'Entrar con Discord' }}</h1>
   <p class="muted">Completá la verificación de seguridad para continuar.</p>
   <input type="hidden" name="csrf" value="{{ csrf }}">

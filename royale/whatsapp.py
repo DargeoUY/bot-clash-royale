@@ -193,6 +193,14 @@ def reply(store, info, data, secret, chats):
             ORDER BY expires DESC,clan LIMIT 1
         """, (*peers, phone, lid, phone, now)).fetchone()
         registered_count = db.execute("SELECT count(*) FROM clans").fetchone()[0] if direct else 0
+    if direct and command == "recuperar":
+        from .account_security import approve_whatsapp
+        verified_groups = data.get("recovery_groups")
+        groups = verified_groups if isinstance(verified_groups, list) else []
+        for peer in peers:
+            if approve_whatsapp(store, peer, phone, payload, groups):
+                return "Confirmación recibida. Volvé al navegador para elegir tu contraseña."
+        return "No pude confirmar la recuperación. Revisá el código y el número registrado en tu clan."
     member = linked.get(clan)
     active = sorted(key for key, row in linked.items() if row["present"] == 1 or (
         row["verified"] and row["verified"] >= now - 600

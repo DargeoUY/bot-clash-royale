@@ -206,6 +206,15 @@ async function connect(entry) {
             clan: entry.clan, generation: entry.generation, group, ...input, message_id: id, ...sender,
             peer_clans: peers, route_shared: direct
           };
+          if (direct && /^[!/]+recuperar\s+[A-Za-z0-9_-]{24}$/i.test(input.text)) {
+            request.recovery_groups = [];
+            for (const peer of new Set([entry.clan, ...peers])) {
+              const target = sessions.get(peer);
+              if (!target?.group || !target.socket || !active(target)) continue;
+              const metadata = await target.socket.groupMetadata(target.group).catch(() => undefined);
+              if (groupHasContact(metadata?.participants, sender)) request.recovery_groups.push(target.group);
+            }
+          }
           let result = await api("comando", request);
           const responding = direct && peers.includes(result.route) ? sessions.get(result.route) : entry;
           const replySocket = responding?.socket;

@@ -20,7 +20,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.wsgi import ClosingIterator
 
 from .backups import NOTICE_DAYS, expiring_history, safe_name, save_clan_history, save_full_database
-from . import ai_routing, card_catalog, clan_ai, discord_oauth, missions, participation_rules, player_verification, reports, rewards, suggestions, turnstile, web_profiles
+from . import account_security, ai_routing, card_catalog, clan_ai, discord_oauth, missions, participation_rules, player_verification, reports, rewards, suggestions, turnstile, web_profiles
 from .card_catalog import IMAGE_ORIGIN
 from .decks import add_podium_decks, game_deck_url, shared_deck
 from .whatsapp import reply as whatsapp_reply
@@ -41,6 +41,7 @@ SETTING_FIELDS = {
     "discord_key": "Clave pública Discord",
     "discord_token": "Token del bot Discord",
     suggestions.DISCORD_CHANNEL: "ID del canal de Discord para sugerencias de ClashBot",
+    "project_discord": "Invitación al Discord del proyecto",
     "discord_oauth_secret": "Client Secret de OAuth2 de Discord",
     "telegram_token": "Token del bot Telegram",
 }
@@ -108,6 +109,14 @@ def create_app(config=None):
             return
         if session.get("uid"):
             with store.db() as db:
+                live = db.execute("SELECT 1 FROM browser_sessions WHERE id=? AND user_id=? AND touched>?",
+                                  (session.get("browser"), session["uid"], int(time.time()) - account_security.IDLE_SECONDS)).fetchone()
+            if not live:
+                session.clear()
+                if request.method == "POST":
+                    abort(401)
+        if session.get("uid"):
+            with store.db() as db:
                 g.user = db.execute("SELECT * FROM users WHERE id=? AND version=?",
                                     (session["uid"], session.get("version"))).fetchone()
                 if g.user:
@@ -117,7 +126,7 @@ def create_app(config=None):
             expected = session.get("csrf")
             if not expected or not submitted.isascii() or not hmac.compare_digest(expected, submitted):
                 abort(403)
-        public = ("index", "register", "discord_login", "discord_callback", "deck_share", None)
+        public = ("index", "register", "deck_proof", "recover", "discord_login", "discord_callback", "deck_share", None)
         if g.user is None:
             if request.endpoint not in public:
                 return redirect(url_for("index"))
@@ -126,11 +135,21 @@ def create_app(config=None):
             session.clear()
             return render_login("El acceso de esta cuenta está suspendido. Contactá a la administración."), 403
         if not g.user["super"] and (not g.profile["clan"] or session.get("membership") in {"migrate", "retry"}):
-            if request.endpoint not in {"account", "web_migration", "logout", "deck_share", None}:
+            if request.endpoint not in {"account", "web_migration", "logout", "session_activity", "deck_proof", "discord_link_account", "discord_callback", "deck_share", None}:
                 return redirect(url_for("account", _anchor="migracion"))
             return
         with store.db() as db:
             target = (g.profile or {}).get("clan")
+            if target and not g.user["super"] and g.profile["player"]:
+                removed = db.execute("""SELECT 1 FROM clans c LEFT JOIN members m ON m.clan=c.tag AND m.tag=?
+                    WHERE c.tag=? AND COALESCE(m.present,0)=0 AND c.updated>?""",
+                    (g.profile["player"], target, session.get("membership_checked", 0))).fetchone()
+                if removed:
+                    session["membership"] = "migrate"
+                    if request.endpoint not in {"account", "web_migration", "logout", "session_activity"}:
+                        return redirect(url_for("account", _anchor="migracion"))
+                    return
+
             if g.user["super"]:
                 target = (request.view_args or {}).get("clan") or session.get("active_clan") or target
                 if not target:
@@ -190,7 +209,24 @@ def create_app(config=None):
     def set_user_session(user_id, version):
         session.clear()
         session.permanent = True
-        session.update(uid=user_id, version=version, csrf=secrets.token_urlsafe(32))
+        browser = secrets.token_urlsafe(24)
+        now = int(time.time())
+        with store.db(write=True) as db:
+            db.execute("DELETE FROM browser_sessions WHERE touched<=?", (now - account_security.IDLE_SECONDS,))
+            db.execute("INSERT INTO browser_sessions VALUES (?,?,?)", (browser, user_id, now))
+        session.update(uid=user_id, version=version, browser=browser, csrf=secrets.token_urlsafe(32),
+                       membership_checked=now)
+
+    @app.post("/sesion/actividad")
+    def session_activity():
+        if not g.user:
+            abort(401)
+        now = int(time.time())
+        with store.db(write=True) as db:
+            result = db.execute("UPDATE browser_sessions SET touched=? WHERE id=? AND user_id=? AND touched>?",
+                                (now, session["browser"], g.user["id"], now-account_security.IDLE_SECONDS))
+        return ("", 204) if result.rowcount else ("", 401)
+
 
     def start_verified_session(user):
         with store.db() as db:
@@ -210,6 +246,9 @@ def create_app(config=None):
             if (actual.get("clan") or {}).get("tag") != profile["clan"]:
                 session["membership"] = "migrate"
                 return redirect(url_for("account", _anchor="migracion"))
+        if not profile["player"]:
+            session["membership"] = "retry"
+            return redirect(url_for("account", _anchor="migracion"))
         return redirect(url_for("index" if profile["clan"] else "account"))
 
     def profile_for_clan(player, clan):
@@ -254,7 +293,7 @@ def create_app(config=None):
         if cfg is None:
             cfg = store.get_settings()
         return render_auth("login.html", "login", cfg, error=error, invites=invite_urls(cfg),
-                           discord_login_available=discord_oauth.configured(cfg))
+                           discord_login_available=discord_oauth.configured(cfg), project_discord=cfg.get("project_discord"))
 
     @app.route("/", methods=["GET", "POST"])
     def index():
@@ -304,6 +343,39 @@ def create_app(config=None):
                    (scope, now + 900, now, now))
         return False
 
+    @app.post("/registro/mazo")
+    def deck_proof():
+        if g.user and (g.user["super"] or g.profile["player"]):
+            abort(403)
+        now = int(time.time())
+        scope = hashlib.sha256(f"deck-proof:{request.remote_addr}".encode()).hexdigest()
+        with store.db(write=True) as db:
+            if registration_limited(db, scope, now, maximum=45):
+                return jsonify(error="Esperá unos minutos antes de volver a consultar."), 429
+        try:
+            clan, player = tag(request.form.get("clan", "")), tag(request.form.get("player", ""))
+            with store.db() as db:
+                proof = db.execute("SELECT * FROM deck_proofs WHERE id=? AND clan=? AND player=? AND expires>?",
+                                   (session.get("deck_proof"), clan, player, now)).fetchone()
+            profile = player_verification.player_profile(store, player)
+            if (profile.get("clan") or {}).get("tag") != clan:
+                raise ValueError("Ese jugador no pertenece al clan indicado.")
+            with store.db(write=True) as db:
+                if request.form.get("action") == "start":
+                    if proof:
+                        return jsonify(cards=account_security.proof_cards(db, proof), verified=False)
+                    identity = account_security.create_proof(db, clan, player, profile, now)
+                    session["deck_proof"] = identity
+                    proof = db.execute("SELECT * FROM deck_proofs WHERE id=?", (identity,)).fetchone()
+                    return jsonify(cards=account_security.proof_cards(db, proof), verified=False)
+                if not proof:
+                    raise ValueError("La comprobación venció. Pedí cuatro cartas nuevas.")
+                verified = set(json.loads(proof["cards"])) <= account_security.deck_ids(profile)
+                db.execute("UPDATE deck_proofs SET verified=? WHERE id=?", (now if verified else 0, proof["id"]))
+                return jsonify(cards=account_security.proof_cards(db, proof), verified=verified)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+
     @app.route("/registro", methods=["GET", "POST"])
     def register():
         if g.user:
@@ -340,20 +412,24 @@ def create_app(config=None):
         try:
             if not fields["clan"] or not fields["player"]:
                 raise ValueError("Ingresá el tag del clan y el tag de tu jugador.")
-            if not with_discord:
-                if not LOGIN.fullmatch(login):
-                    raise ValueError("Usá un usuario de 3 a 40 letras, números, puntos, guiones o guiones bajos.")
-                if not 12 <= len(password) <= 160:
-                    raise ValueError("La contraseña debe tener entre 12 y 160 caracteres.")
-                if password != request.form.get("password_confirmation"):
-                    raise ValueError("Las contraseñas deben coincidir.")
+            if not LOGIN.fullmatch(login):
+                raise ValueError("Usá un usuario de 3 a 40 letras, números, puntos, guiones o guiones bajos.")
+            if not 12 <= len(password) <= 160:
+                raise ValueError("La contraseña debe tener entre 12 y 160 caracteres.")
+            if password != request.form.get("password_confirmation"):
+                raise ValueError("Las contraseñas deben coincidir.")
             clan, player = tag(fields["clan"]), tag(fields["player"])
-            clan_name = profile_for_clan(player, clan)
-            password_hash = generate_password_hash(secrets.token_urlsafe(32) if with_discord else password)
+            profile = player_verification.player_profile(store, player)
+            source_clan = profile.get("clan") or {}
+            if source_clan.get("tag") != clan:
+                raise ValueError("Ese jugador no pertenece al clan indicado.")
+            clan_name = str(source_clan.get("name") or clan)[:80]
+            password_hash = generate_password_hash(password)
             with store.db(write=True) as db:
+                account_security.consume_proof(db, session.get("deck_proof"), clan, player, profile, now)
                 ensure_clan(db, clan, clan_name)
                 if with_discord:
-                    user_id, version = finish_discord_registration(db, pending, player, clan, password_hash)
+                    user_id, version = finish_discord_registration(db, pending, player, clan, login, password_hash)
                 else:
                     user_id = db.execute("INSERT INTO users(login,password,super) VALUES (?,?,0)",
                                          (login, password_hash)).lastrowid
@@ -368,21 +444,18 @@ def create_app(config=None):
         set_user_session(user_id, version)
         flash("Cuenta lista. El clan y Discord quedaron vinculados." if with_discord
               else "Cuenta creada. El clan quedó vinculado a tu perfil.")
-        return redirect(url_for("index"))
+        return redirect(url_for("account", _anchor="recuperacion"))
 
     def discord_user(db, identity):
         return db.execute("SELECT u.* FROM users u JOIN discord_logins d ON d.user_id=u.id "
                           "WHERE d.discord_id=?", (identity,)).fetchone()
 
-    def finish_discord_registration(db, pending, player, clan, password_hash):
+    def finish_discord_registration(db, pending, player, clan, login, password_hash):
         identity = pending["identity"]
         linked = discord_user(db, identity)
         if pending["user_id"] is None:
             if linked:
                 raise sqlite3.IntegrityError("Discord already linked")
-            login = "discord_" + identity
-            if db.execute("SELECT 1 FROM users WHERE login=?", (login,)).fetchone():
-                login = "discord_" + secrets.token_hex(12)
             user_id = db.execute("INSERT INTO users(login,password,super) VALUES (?,?,0)",
                                  (login, password_hash)).lastrowid
             db.execute("INSERT INTO discord_logins VALUES (?,?)", (identity, user_id))
@@ -394,18 +467,19 @@ def create_app(config=None):
             profile = web_profiles.context(db, linked)
             if profile["player"] or profile["clan"] or profile["blocked"]:
                 raise ValueError("Esta cuenta ya tiene un perfil o su acceso cambió. Volvé a iniciar sesión.")
-            user_id, version = linked["id"], linked["version"]
+            user_id, version = linked["id"], linked["version"] + 1
+            db.execute("UPDATE users SET login=?,password=?,version=? WHERE id=?", (login, password_hash, version, user_id))
         db.execute("INSERT INTO web_profiles(user_id,player,clan) VALUES (?,?,?) "
                    "ON CONFLICT(user_id) DO UPDATE SET player=excluded.player,clan=excluded.clan",
                    (user_id, player, clan))
         return user_id, version
 
-    def begin_discord(cfg, owner=None, checked=False, registration=False):
+    def begin_discord(cfg, owner=None, checked=False, registration=False, recovery=False):
         if not discord_oauth.configured(cfg):
             abort(404)
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
         session["discord_oauth"] = {"state": state, "verifier": verifier, "at": int(time.time()),
-                                    "owner": owner, "turnstile": checked, "registration": registration}
+                                    "owner": owner, "turnstile": checked, "registration": registration, "recovery": recovery}
         authorization_url = discord_oauth.authorization_url(cfg, state, verifier)
         if request.method == "POST":
             return render_template("discord_continue.html", authorization_url=authorization_url)
@@ -416,14 +490,15 @@ def create_app(config=None):
         if g.user:
             return redirect(url_for("account"))
         registration = request.args.get("registro") == "1"
+        recovery = request.args.get("recuperar") == "1"
         cfg = store.get_settings()
         if not discord_oauth.configured(cfg):
             return render_login("El inicio de sesión con Discord todavía no está configurado.", cfg), 503
         if not turnstile_required(cfg, "discord"):
-            return begin_discord(cfg, registration=registration)
+            return begin_discord(cfg, registration=registration, recovery=recovery)
 
         def challenge_form(error=None):
-            return render_auth("discord_challenge.html", "discord", cfg, error=error, registration=registration)
+            return render_auth("discord_challenge.html", "discord", cfg, error=error, registration=registration, recovery=recovery)
 
         if request.method == "GET":
             return challenge_form()
@@ -436,7 +511,7 @@ def create_app(config=None):
         if challenge := check_turnstile(cfg, "discord"):
             error, status = challenge
             return challenge_form(error), status
-        return begin_discord(cfg, checked=True, registration=registration)
+        return begin_discord(cfg, checked=True, registration=registration, recovery=recovery)
 
     @app.post("/cuenta/discord")
     def discord_link_account():
@@ -458,7 +533,8 @@ def create_app(config=None):
                 return redirect(url_for("account"))
             return render_login(message), 400
         owner = attempt["owner"]
-        back = "account" if owner is not None else "register" if attempt.get("registration") else "index"
+        back = ("account" if owner is not None else "recover" if attempt.get("recovery")
+                else "register" if attempt.get("registration") else "index")
         if owner is not None and (not g.user or g.user["id"] != owner):
             abort(403)
         code = request.args.get("code", "")
@@ -496,6 +572,22 @@ def create_app(config=None):
         if owner is not None:
             flash("Inicio de sesión con Discord vinculado.")
             return redirect(url_for("account"))
+        if attempt.get("recovery"):
+            if not linked or not profile or profile["blocked"] or not profile["clan"]:
+                flash("No se pudo verificar una cuenta de recuperación en Discord.")
+                return redirect(url_for("recover"))
+            with store.db() as db:
+                guild = db.execute("SELECT discord FROM clans WHERE tag=?", (profile["clan"],)).fetchone()
+            try:
+                if not guild or not guild["discord"] or not cfg.get("discord_token"):
+                    raise ValueError
+                discord(cfg["discord_token"], "GET", f"/guilds/{guild['discord']}/members/{identity}")
+            except (ValueError, requests.RequestException):
+                flash("Para recuperar por Discord tenés que estar en el servidor vinculado del clan.")
+                return redirect(url_for("recover"))
+            session.clear()
+            session["discord_recovery"] = [linked["id"], linked["version"], int(time.time()) + 300]
+            return redirect(url_for("recover"))
         if not linked or (profile and not (profile["clan"] or profile["player"] or profile["blocked"])):
             session.clear()
             session["discord_registration"] = {
@@ -506,14 +598,76 @@ def create_app(config=None):
             return redirect(url_for("register", metodo="discord"))
         return start_verified_session(linked)
 
+    @app.route("/recuperar", methods=["GET", "POST"])
+    def recover():
+        if g.user:
+            return redirect(url_for("account", _anchor="recuperacion"))
+        now = int(time.time())
+        if request.method == "POST":
+            scope = hashlib.sha256(f"recover:{request.remote_addr}".encode()).hexdigest()
+            with store.db(write=True) as db:
+                if registration_limited(db, scope, now, maximum=20):
+                    abort(429)
+                if request.form.get("action") == "start":
+                    login = request.form.get("login", "").strip().lower()[:40]
+                    user = db.execute("SELECT id,version FROM users WHERE login=? AND super=0", (login,)).fetchone()
+                    code = secrets.token_urlsafe(18)
+                    db.execute("DELETE FROM recovery_attempts WHERE expires<=? OR code=?", (now, session.get("wa_recovery")))
+                    db.execute("INSERT INTO recovery_attempts VALUES (?,?,?,?,0)",
+                               (code, user["id"] if user else None, user["version"] if user else None, now + 300))
+                    session["wa_recovery"] = code
+                    return redirect(url_for("recover"))
+                new = request.form.get("password", "")
+                if 12 <= len(new) <= 160 and new == request.form.get("confirm"):
+                    attempt = session.get("discord_recovery")
+                    approved = db.execute("SELECT user_id,version FROM recovery_attempts WHERE code=? AND approved=1 AND expires>?",
+                                          (session.get("wa_recovery"), now)).fetchone()
+                    identity = tuple(approved) if approved else tuple(attempt[:2]) if attempt and attempt[2] > now else None
+                    if identity:
+                        result = db.execute("""UPDATE users SET password=?,version=version+1 WHERE id=? AND version=? AND super=0
+                            AND EXISTS (SELECT 1 FROM web_profiles p WHERE p.user_id=users.id AND p.blocked=0)""",
+                            (generate_password_hash(new), *identity))
+                        if result.rowcount:
+                            db.execute("DELETE FROM browser_sessions WHERE user_id=?", (identity[0],))
+                            db.execute("DELETE FROM recovery_attempts WHERE user_id=?", (identity[0],))
+                            session.clear()
+                            flash("Contraseña actualizada. Iniciá sesión nuevamente.")
+                            return redirect(url_for("index"))
+            flash("La confirmación falta o venció, o las contraseñas no coinciden.")
+        with store.db() as db:
+            wa = db.execute("SELECT code,approved FROM recovery_attempts WHERE code=? AND expires>?",
+                            (session.get("wa_recovery"), now)).fetchone()
+        dc = session.get("discord_recovery")
+        return render_template("recover.html", wa=wa, approved=bool(dc and dc[2]>now or wa and wa["approved"]),
+                               discord_login_available=discord_oauth.configured(store.get_settings()))
+
     @app.post("/salir")
     def logout():
+        with store.db(write=True) as db:
+            db.execute("DELETE FROM browser_sessions WHERE id=?", (session.get("browser"),))
         session.clear()
         return redirect(url_for("index"))
 
     @app.route("/cuenta", methods=["GET", "POST"])
     def account():
         if request.method == "POST":
+            if request.form.get("action") == "recovery-phone":
+                try:
+                    if g.user["super"] or not check_password_hash(g.user["password"], request.form.get("actual", "")[:200]):
+                        raise ValueError("Confirmá tu contraseña actual.")
+                    number = account_security.phone_number(request.form.get("phone", ""))
+                    phone = account_security.phone_hash(app.secret_key, number)
+                    with store.db(write=True) as db:
+                        if not db.execute("SELECT 1 FROM wa_players WHERE clan=? AND player=? AND phone=?",
+                                          (g.profile["clan"], g.profile["player"], phone)).fetchone():
+                            raise ValueError("Registrá primero ese número y tu jugador con el bot de WhatsApp de tu clan.")
+                        db.execute("INSERT OR REPLACE INTO recovery_phones VALUES (?,?,?)",
+                                   (g.user["id"], phone, number[-4:]))
+                        db.execute("DELETE FROM recovery_attempts WHERE user_id=?", (g.user["id"],))
+                    flash("WhatsApp vinculado para recuperación.")
+                except ValueError as exc:
+                    flash(str(exc))
+                return redirect(url_for("account", _anchor="recuperacion"))
             new = request.form.get("password", "")
             old = request.form.get("actual", "")[:200]
             if not 12 <= len(new) <= 160 or not check_password_hash(g.user["password"], old):
@@ -527,7 +681,8 @@ def create_app(config=None):
                 return redirect(url_for("index"))
         with store.db() as db:
             discord_linked = bool(db.execute("SELECT 1 FROM discord_logins WHERE user_id=?", (g.user["id"],)).fetchone())
-        return render_template("account.html", discord_linked=discord_linked,
+            recovery_phone = db.execute("SELECT suffix FROM recovery_phones WHERE user_id=?", (g.user["id"],)).fetchone()
+        return render_template("account.html", discord_linked=discord_linked, recovery_phone=recovery_phone,
                                migration_notice=MIGRATION_NOTICE if session.get("membership") == "migrate" else None,
                                discord_login_available=discord_oauth.configured(store.get_settings()))
 
@@ -544,12 +699,18 @@ def create_app(config=None):
         try:
             player = g.profile["player"] or tag(request.form.get("player"))
             clan = tag(request.form.get("clan") or g.profile["clan"])
-            name = profile_for_clan(player, clan)
+            profile = player_verification.player_profile(store, player)
+            source_clan = profile.get("clan") or {}
+            if source_clan.get("tag") != clan:
+                raise ValueError("Ese jugador no pertenece al clan indicado.")
+            name = str(source_clan.get("name") or clan)[:80]
             old = g.profile["clan"]
             with store.db(write=True) as db:
                 current = db.execute("SELECT version FROM users WHERE id=?", (g.user["id"],)).fetchone()
                 if not current or current["version"] != g.user["version"]:
                     abort(409)
+                if not g.profile["player"]:
+                    account_security.consume_proof(db, session.get("deck_proof"), clan, player, profile, now)
                 ensure_clan(db, clan, name)
                 db.execute("""INSERT INTO web_profiles(user_id,player,clan) VALUES (?,?,?)
                     ON CONFLICT(user_id) DO UPDATE SET player=excluded.player,clan=excluded.clan""",
@@ -562,6 +723,7 @@ def create_app(config=None):
                 db.execute("UPDATE users SET version=version+1 WHERE id=?", (g.user["id"],))
             session["version"] = g.user["version"] + 1
             session.pop("membership", None)
+            session["membership_checked"] = now
             flash("Perfil verificado. Tu cuenta ya está vinculada al clan.")
             return redirect(url_for("index"))
         except (ValueError, sqlite3.IntegrityError) as error:
@@ -584,6 +746,9 @@ def create_app(config=None):
                         if key in SECRET_FIELDS and not value and request.form.get(f"clear_{key}") != "1":
                             continue
                         changes[key] = value
+                    invite = changes.get("project_discord")
+                    if invite and not re.fullmatch(r"https://(?:discord\.gg/|discord\.com/invite/)[A-Za-z0-9_-]+/?", invite):
+                        raise ValueError("Ingresá un enlace de invitación válido de Discord.")
                     public = changes.get("public_url", "")
                     if public:
                         parsed = urlsplit(public)

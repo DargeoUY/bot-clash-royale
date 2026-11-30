@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "arena_icons.html" import icon %}
+{% block scripts %}{{ super() }}{% if g.profile and not g.profile.player %}<script defer src="{{ url_for('static', filename='deck-registration.js') }}"></script>{% endif %}{% endblock %}
 {% block section_label %}Mi cuenta{% endblock %}
 {% block title %}Mi cuenta · ClashBot{% endblock %}
 {% block content %}
@@ -19,15 +20,28 @@
   <label>Nueva contraseña<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
   <button>Guardar y volver a iniciar sesión</button>
 </form>
+<section id="recuperacion">
+<h2>Recuperación de cuenta</h2>
+{% if not g.user.super %}
+<p>Para que la recuperación funcione, tenés que estar en una comunidad vinculada a ClashBot que use el bot de la plataforma elegida. En WhatsApp, registrá también tu jugador con el bot de tu clan.</p>
+{% if recovery_phone %}<p>WhatsApp vinculado, termina en {{ recovery_phone.suffix }}.</p>{% endif %}
+<form class="form" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="recovery-phone">
+  <label>WhatsApp con código de país<input name="phone" type="tel" autocomplete="tel" placeholder="+598…" required></label>
+  <label>Confirmá tu contraseña actual<input type="password" name="actual" autocomplete="current-password" required></label>
+  <button class="secondary">Vincular WhatsApp</button>
+</form>
+{% endif %}
 {% if discord_login_available %}
-  <h2>Inicio de sesión con Discord</h2>
+  <h3>Discord</h3>
   {% if discord_linked %}<p class="muted">Discord está vinculado a esta cuenta.</p>
   {% else %}<form class="form" method="post" action="{{ url_for('discord_link_account') }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Confirmá tu contraseña actual<input type="password" name="actual" autocomplete="current-password" required></label>
     <button class="secondary">Vincular Discord</button>
   </form>{% endif %}
-{% endif %}
+{% else %}<p>Discord aún no está configurado en ClashBot.</p>{% endif %}
+</section>
 </section>
 {% if not g.user.super %}
 <section class="panel work-panel" id="migracion">
@@ -37,11 +51,12 @@
   </div></header>
   {% if migration_notice %}<p class="notice" role="alert">{{ migration_notice }}</p>{% endif %}
   {% if g.profile.player %}<p>Tu tag de jugador es <strong>{{ g.profile.player }}</strong>.</p>{% endif %}
-  <form class="form" method="post" action="{{ url_for('web_migration') }}">
+  <form class="form" method="post" action="{{ url_for('web_migration') }}" {% if not g.profile.player %}data-deck-proof="{{ url_for('deck_proof') }}"{% endif %}>
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {% if not g.profile.player %}<label>Tag de jugador<input name="player" maxlength="16" autocapitalize="characters" required></label>{% endif %}
     <label>{{ 'Tag del nuevo clan' if g.profile.player and g.profile.clan else 'Tag del clan' }}<input name="clan" maxlength="16" autocapitalize="characters" value="{{ g.profile.clan if session.get('membership') == 'retry' else '' }}" required></label>
-    <button>{{ 'Verificar y migrar' if g.profile.player else 'Verificar y vincular' }}</button>
+    {% if not g.profile.player %}{% include "deck_proof.html" %}{% endif %}
+    <button type="submit" {% if not g.profile.player %}class="arena-submit" aria-disabled="true"{% endif %}>{{ 'Verificar y migrar' if g.profile.player else 'Verificar y vincular' }}</button>
   </form>
 </section>
 {% endif %}

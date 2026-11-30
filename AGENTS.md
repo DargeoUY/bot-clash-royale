@@ -72,3 +72,9 @@ Estas reglas se aplican a las versiones, forks y proyectos que reutilicen ClashB
 - El calendario, las ayudas de la tabla y el estilo de Premios se aíslan en `panel-updates.css` y sus plantillas. Las reglas de envío y puntajes existentes siguen en sus módulos originales.
 
 - El lobby muestra solo premios con al menos un envío confirmado y del clan activo. `reward_results` fija título, ranking y podio al encolar el anuncio para que editar la configuración no cambie el histórico. La tarjeta omite tags y destinos. La gestión sigue exigiendo el permiso de Avisos.
+
+## Registro, recuperación y sesión web
+
+- La vinculación inicial del perfil requiere una prueba de control del mazo activo. El servidor elige cuatro cartas que el jugador posee y que no aparecen en la lectura inicial, vincula el reto al navegador y a los dos tags, y consume la prueba al guardar la cuenta. El ranking histórico conserva sus mazos de batallas.
+- La recuperación no cambia los roles. Discord exige OAuth de la cuenta vinculada y pertenencia al servidor del clan. WhatsApp exige el número registrado, el grupo vinculado comprobado por el puente y una confirmación enviada al bot por privado. Ambas rutas invalidan las sesiones al cambiar la contraseña.
+- El vencimiento por inactividad se comprueba en SQLite. Solo la señal de interacción del navegador renueva la sesión, nunca el refresco de rankings. En cada inicio de sesión se comprueba la pertenencia y se cargan los permisos vigentes. Una sincronización posterior que confirma la salida bloquea el acceso al clan.

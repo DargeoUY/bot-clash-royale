@@ -60,3 +60,5 @@
 @media (max-width: 850px) {
   .clan-history-grid, .reward-layout { grid-template-columns: minmax(0, 1fr); }
 }
+[data-deck-proof] .arena-submit[aria-disabled="true"] { opacity: .48; }
+#deck-proof:focus { outline: 2px solid var(--accent); }
