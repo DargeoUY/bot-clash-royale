@@ -161,6 +161,9 @@ def create_app(config=None):
                 access = db.execute("SELECT role FROM access WHERE clan=? AND user_id=?", (target, g.user["id"])).fetchone()
                 g.clan_role = access["role"] if access else None
                 g.clan_permissions = web_profiles.permissions(db, target, g.user["id"], g.clan_role, g.user["super"])
+                if not g.clan_role and db.execute("SELECT 1 FROM web_veterans WHERE clan=? AND user_id=?",
+                                                  (target, g.user["id"])).fetchone():
+                    g.clan_role = "veterano"
 
     @app.after_request
     def headers(response):
@@ -328,10 +331,24 @@ def create_app(config=None):
             return start_verified_session(user)
         if not g.user:
             return render_login()
+        community = {}
         with store.db() as db:
-            publications = rewards.recent_publications(db, g.active_clan["tag"]) if g.active_clan else []
+            key = g.active_clan["tag"] if g.active_clan else None
+            publications = rewards.recent_publications(db, key) if key else []
+            if key:
+                links = db.execute("SELECT discord,telegram FROM web_community WHERE clan=?", (key,)).fetchone()
+                community = dict(links) if links else {}
+                whatsapp = db.execute("""SELECT w.url FROM wa_invites w JOIN clans c
+                    ON c.tag=w.clan AND c.wa_group=w.group_id WHERE c.tag=?""", (key,)).fetchone()
+                if whatsapp:
+                    community["whatsapp"] = whatsapp["url"]
+                indicated = db.execute("""SELECT day,template FROM mission_delegations WHERE clan=? AND day>=?
+                    ORDER BY day LIMIT 7""", (key, datetime.now(TZ).date().isoformat())).fetchall() if g.clan_permissions.get("missions") else []
+            else:
+                indicated = []
         return render_template("lobby.html", invites=invite_urls(store.get_settings()),
-                               release_history=RELEASE_HISTORY, publications=publications)
+                               release_history=RELEASE_HISTORY, publications=publications, community=community,
+                               indicated=indicated, mission_catalog=missions.TEMPLATES)
 
     def registration_limited(db, scope, now, *, maximum):
         counter = db.execute("SELECT count,expires FROM login_limits WHERE scope=?", (scope,)).fetchone()
@@ -518,7 +535,14 @@ def create_app(config=None):
         if not check_password_hash(g.user["password"], request.form.get("actual", "")[:200]):
             flash("Confirmá la contraseña actual para vincular tu cuenta.")
             return redirect(url_for("account"))
-        return begin_discord(store.get_settings(), g.user["id"])
+        cfg = store.get_settings()
+        if not discord_oauth.configured(cfg):
+            flash(discord_oauth.configuration_message(cfg))
+            return redirect(url_for("account", _anchor="recuperacion"))
+        if request.host_url.rstrip("/") != cfg["public_url"] and request.host != urlsplit(cfg["public_url"]).netloc:
+            flash("Abrí el panel desde su URL pública para vincular Discord: " + cfg["public_url"])
+            return redirect(url_for("account", _anchor="recuperacion"))
+        return begin_discord(cfg, g.user["id"])
 
     @app.get("/auth/discord/callback")
     def discord_callback():
@@ -567,7 +591,7 @@ def create_app(config=None):
                         db.execute("INSERT INTO discord_logins VALUES (?,?)", (identity, owner))
                         audit(db, "vincular login de Discord")
         except (AttributeError, ValueError, requests.RequestException, sqlite3.IntegrityError):
-            flash("No pude vincular o iniciar sesión con Discord. Revisá la cuenta elegida e intentá de nuevo.")
+            flash("No pude vincular o iniciar sesión con Discord. " + discord_oauth.configuration_message(cfg))
             return redirect(url_for(back))
         if owner is not None:
             flash("Inicio de sesión con Discord vinculado.")
@@ -658,13 +682,13 @@ def create_app(config=None):
                     number = account_security.phone_number(request.form.get("phone", ""))
                     phone = account_security.phone_hash(app.secret_key, number)
                     with store.db(write=True) as db:
-                        if not db.execute("SELECT 1 FROM wa_players WHERE clan=? AND player=? AND phone=?",
-                                          (g.profile["clan"], g.profile["player"], phone)).fetchone():
-                            raise ValueError("Registrá primero ese número y tu jugador con el bot de WhatsApp de tu clan.")
-                        db.execute("INSERT OR REPLACE INTO recovery_phones VALUES (?,?,?)",
-                                   (g.user["id"], phone, number[-4:]))
-                        db.execute("DELETE FROM recovery_attempts WHERE user_id=?", (g.user["id"],))
-                    flash("WhatsApp vinculado para recuperación.")
+                        if not g.profile["player"] or not db.execute("SELECT 1 FROM clans WHERE tag=? AND wa_enabled=1",
+                                                                        (g.profile["clan"],)).fetchone():
+                            raise ValueError("Tu clan debe tener vinculado el bot de WhatsApp.")
+                        db.execute("INSERT OR REPLACE INTO whatsapp_web_links VALUES (?,?,?,?,?,?,?)",
+                                   (g.user["id"], secrets.token_urlsafe(18), phone, number[-4:], g.profile["clan"],
+                                    g.profile["player"], int(time.time()) + 600))
+                    flash("Enviá el código al bot de WhatsApp para confirmar tu número.")
                 except ValueError as exc:
                     flash(str(exc))
                 return redirect(url_for("account", _anchor="recuperacion"))
@@ -682,7 +706,10 @@ def create_app(config=None):
         with store.db() as db:
             discord_linked = bool(db.execute("SELECT 1 FROM discord_logins WHERE user_id=?", (g.user["id"],)).fetchone())
             recovery_phone = db.execute("SELECT suffix FROM recovery_phones WHERE user_id=?", (g.user["id"],)).fetchone()
-        return render_template("account.html", discord_linked=discord_linked, recovery_phone=recovery_phone,
+            whatsapp_code = db.execute("SELECT code FROM whatsapp_web_links WHERE user_id=? AND expires>?",
+                                       (g.user["id"], int(time.time()))).fetchone()
+        return render_template("account.html", whatsapp_code=whatsapp_code, discord_linked=discord_linked, recovery_phone=recovery_phone,
+                               discord_configuration=discord_oauth.configuration_message(store.get_settings()),
                                migration_notice=MIGRATION_NOTICE if session.get("membership") == "migrate" else None,
                                discord_login_available=discord_oauth.configured(store.get_settings()))
 
@@ -715,6 +742,7 @@ def create_app(config=None):
                 db.execute("""INSERT INTO web_profiles(user_id,player,clan) VALUES (?,?,?)
                     ON CONFLICT(user_id) DO UPDATE SET player=excluded.player,clan=excluded.clan""",
                            (g.user["id"], player, clan))
+                db.execute("DELETE FROM web_veterans WHERE user_id=? AND clan!=?", (g.user["id"], clan))
                 db.execute("DELETE FROM access WHERE user_id=? AND clan!=?", (g.user["id"], clan))
                 db.execute("DELETE FROM followed_clans WHERE user_id=? AND clan!=?", (g.user["id"], clan))
                 if old and old != clan:
@@ -1497,8 +1525,20 @@ def create_app(config=None):
         if request.method == "POST":
             action = request.form.get("action")
             login = request.form.get("login", "").strip().lower()
+            if action == "community":
+                links = [request.form.get(key, "").strip() for key in ("discord", "telegram")]
+                patterns = (r"https://(?:discord\.gg/|discord\.com/invite/)[A-Za-z0-9_-]+/?",
+                            r"https://t\.me/(?:joinchat/|\+)?[A-Za-z0-9_-]+/?")
+                if any(link and not re.fullmatch(pattern, link) for link, pattern in zip(links, patterns)):
+                    flash("Usá enlaces válidos de invitación de Discord y Telegram.")
+                else:
+                    with store.db(write=True) as db:
+                        db.execute("INSERT OR REPLACE INTO web_community VALUES (?,?,?)", (clan, *links))
+                        audit(db, "Actualizó los enlaces de la comunidad", clan)
+                    flash("Invitaciones guardadas.")
+                return redirect(url_for("clan_permissions", clan=clan, _anchor="comunidad"))
             try:
-                if action not in {"default", "player", "inherit", "coleader", "revoke"}:
+                if action not in {"default", "player", "veteran", "inherit", "coleader", "revoke"}:
                     raise ValueError("Elegí una acción válida.")
                 with store.db(write=True) as db:
                     actor = db.execute("SELECT version,super FROM users WHERE id=?", (g.user["id"],)).fetchone()
@@ -1517,7 +1557,13 @@ def create_app(config=None):
                         if not user or user["role"] == "lider":
                             raise ValueError("Elegí un jugador registrado de tu clan que no sea líder.")
                         uid = user["id"]
-                        if action == "coleader":
+                        if action in {"player", "veteran", "revoke", "coleader"}:
+                            db.execute("DELETE FROM access WHERE clan=? AND user_id=? AND role='sublider'", (clan, uid))
+                            db.execute("DELETE FROM web_veterans WHERE clan=? AND user_id=?", (clan, uid))
+                        if action == "veteran":
+                            db.execute("INSERT INTO web_veterans VALUES (?,?)", (clan, uid))
+                            web_profiles.save(db, clan, f"vet:{uid}", {key: key in request.form for key in web_profiles.LABELS})
+                        elif action == "coleader":
                             keys = web_profiles.LABELS
                             db.execute("INSERT OR REPLACE INTO access VALUES (?,?,'sublider')", (uid, clan))
                             web_profiles.save(db, clan, f"co:{uid}", {key: key in request.form for key in keys})
@@ -1535,16 +1581,19 @@ def create_app(config=None):
                 flash(str(error))
             return redirect(url_for("clan_permissions", clan=clan, usuario=login))
         with store.db() as db:
-            people = db.execute("""SELECT u.id,u.login,p.player,a.role FROM users u JOIN web_profiles p ON p.user_id=u.id
+            people = db.execute("""SELECT u.id,u.login,p.player, COALESCE(a.role, CASE WHEN v.user_id IS NOT NULL THEN 'veterano' END) AS role FROM users u JOIN web_profiles p ON p.user_id=u.id
+                LEFT JOIN web_veterans v ON v.user_id=u.id AND v.clan=p.clan
                 LEFT JOIN access a ON a.user_id=u.id AND a.clan=p.clan
                 WHERE p.clan=? AND p.player IS NOT NULL AND p.blocked=0 AND u.super=0
                 AND COALESCE(a.role,'')!='lider' ORDER BY u.login""", (clan,)).fetchall()
             selected = next((person for person in people if person["login"] == request.args.get("usuario")), people[0] if people else None)
+            community = db.execute("SELECT * FROM web_community WHERE clan=?", (clan,)).fetchone()
             defaults = {**web_profiles.DEFAULT_PLAYER, **web_profiles.load(db, clan, "players")}
             player_permissions = web_profiles.permissions(db, clan, selected["id"], None) if selected else {}
             co_permissions = web_profiles.permissions(db, clan, selected["id"], "sublider") if selected else {}
-        return render_template("permissions.html", clan=info, people=people, selected=selected, defaults=defaults,
+        return render_template("permissions.html", clan=info, people=people, selected=selected, defaults=defaults, community=community,
                                player_permissions=player_permissions, co_permissions=co_permissions,
+                               veteran_permissions=web_profiles.load_for_veteran(store, clan, selected),
                                labels=web_profiles.LABELS, player_keys=web_profiles.PLAYER_KEYS)
 
     @app.get("/clan/<clan>/registro")
@@ -2005,23 +2054,11 @@ def create_app(config=None):
         if not verification:
             return {"ok": True}
         if verification in player_verification.VERIFY_COMMANDS:
-            sender = msg.get("from") or {}
-            if not direct:
-                username = cfg.get("telegram_name", "")
-                text = "Abrí un chat privado con el bot y enviá /registrar #TUTAG."
-                if re.fullmatch(r"[A-Za-z0-9_]{5,32}", username):
-                    text += f" https://t.me/{username}"
-                return {"method": "sendMessage", "chat_id": group, "text": text,
-                        "link_preview_options": {"is_disabled": True}}
-            if sender.get("is_bot") or not isinstance(sender.get("id"), int):
-                return {"ok": True}
-            actor = player_verification.actor_id(store, "telegram", sender["id"])
-            result = player_verification.handle(store, "telegram", actor, verification, payload)
-            return {"method": "sendMessage", "chat_id": group, "text": result["reply"]}
+            return {"method": "sendMessage", "chat_id": group, "text": player_verification.web_registration(store)}
         if direct:
             if name.lower() in ("/start", "/ayuda"):
                 return {"method": "sendMessage", "chat_id": group,
-                        "text": "Enviá /registrar #TUTAG para completar tu registro de Clash Royale. Usá /sugerencias_bot para hacer una sugerencia."}
+                        "text": "Usá /registrar para abrir Crear cuenta en ClashBot. Usá /sugerencias_bot para hacer una sugerencia."}
             return {"ok": True}
         linking = name in ("/start", "/vincular") and payload and payload != "lobby"
         if linking:

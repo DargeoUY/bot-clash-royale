@@ -21,6 +21,22 @@
   <img class="cover-photo" src="{{ url_for('static', filename='images/arena.webp') }}" alt="" fetchpriority="high">
   <div class="lobby-heading"><h1>Lobby</h1><p>Guía del panel y últimas actualizaciones.</p></div>
 </section>
+{% if community.values()|select|list or indicated %}
+<section class="panel work-panel">
+  {% if indicated %}
+  <h2>Misiones indicadas por el líder</h2>
+  <ul>{% for item in indicated %}<li>{{ item.day }} · {{ mission_catalog.get(item.template, ('Misión anterior',))[0] }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if community.values()|select|list %}
+  <h2>Comunidad de {{ g.active_clan.name }}</h2>
+  <div class="actions">
+    {% for key,label in [('discord','Discord'), ('whatsapp','WhatsApp'), ('telegram','Telegram')] %}
+    {% if community.get(key) %}<a class="button secondary" href="{{ community[key] }}" rel="noreferrer">Unirme a {{ label }}</a>{% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
 <section class="lobby-guide-section" aria-labelledby="guia">
   <div class="lobby-section-heading"><h2 id="guia">Qué podés hacer</h2></div>
   <div class="lobby-guide">

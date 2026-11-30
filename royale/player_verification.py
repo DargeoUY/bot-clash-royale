@@ -17,6 +17,12 @@ VERIFY_COMMANDS = {"registrar"}
 ALREADY_REGISTERED = "Ya tenés un registro de WhatsApp. Escribime !ingresar para gestionar el acceso a tu clan."
 
 
+def web_registration(store):
+    origin = store.get_settings().get("public_url", "")
+    return ("Creá tu cuenta y verificá tu mazo en " + origin.rstrip("/") + "/registro"
+            if origin else "Creá tu cuenta desde el panel web de ClashBot. Pedile el enlace a tu líder.")
+
+
 def actor_id(store, platform, sender):
     return hmac.new(store.identity_key, f"player-proof:{platform}:{sender}".encode(), hashlib.sha256).hexdigest()
 

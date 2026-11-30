@@ -193,6 +193,8 @@ def reply(store, info, data, secret, chats):
             ORDER BY expires DESC,clan LIMIT 1
         """, (*peers, phone, lid, phone, now)).fetchone()
         registered_count = db.execute("SELECT count(*) FROM clans").fetchone()[0] if direct else 0
+    if command in {"registrar", "verificar"}:
+        return player_verification.web_registration(store)
     if direct and command == "recuperar" and re.fullmatch(r"[A-Za-z0-9_-]{24}", payload):
         from .account_security import approve_whatsapp
         verified_groups = data.get("recovery_groups")
@@ -201,6 +203,11 @@ def reply(store, info, data, secret, chats):
             if approve_whatsapp(store, peer, phone, payload, groups):
                 return "Confirmación recibida. Volvé al navegador para elegir tu contraseña."
         return "No pude confirmar la recuperación. Revisá el código y el número registrado en tu clan."
+    if direct and command == "vincularweb":
+        from .account_security import confirm_whatsapp_link
+        if confirm_whatsapp_link(store, phone, payload, peers):
+            return "Número confirmado. Volvé a Mi cuenta en ClashBot."
+        return "El código venció o no corresponde a tu número. Revisalo desde Mi cuenta."
     member = linked.get(clan)
     active = sorted(key for key, row in linked.items() if row["present"] == 1 or (
         row["verified"] and row["verified"] >= now - 600
@@ -411,7 +418,7 @@ def reply(store, info, data, secret, chats):
             status = "Primero elegí un clan. Después te pido el tag de tu perfil de Clash Royale."
         return status + ("\n\n📱 *Ingreso y registro*\n\n"
                          "1. *!ingresar* — Elegir clan o gestionar el acceso si ya registraste tu perfil.\n"
-                         "2. *!registrar #TUTAG* — Vincular tu perfil al clan que elegiste.\n"
+                         "2. *!registrar* — Abrir Crear cuenta en la web.\n"
                          "🔄 *!migrar* — Cambiar tu registro a otro clan.\n"
                          "👋 *!baja* — Quitar tu registro de WhatsApp.\n\n"
                          "Si estás buscando clan, escribime «recomendame un clan».")
@@ -602,26 +609,8 @@ def reply(store, info, data, secret, chats):
             if active_clan:
                 return respond(f"Tu perfil ya está vinculado a {display_name(active_clan)}. Para cambiar de clan, escribime !migrar.")
             return clans_guide()
-        result = player_verification.handle(store, "whatsapp", phone or lid, "registrar", playing_tag,
-                                            eligible={selected}, alternate=lid, whatsapp_peers=peers,
-                                            whatsapp_selection=selected)
-        if not result.get("registered"):
-            return respond(result["reply"], hint="Avisé que el registro no se pudo completar.")
-        message = f"¡Listo! Tu perfil quedó vinculado a {name}." if linked and clan not in linked else result["reply"]
-        with store.db() as db:
-            rules = clan_rules(db, clan, name)
-            access = db.execute("""
-                SELECT c.wa_group, i.url FROM clans c LEFT JOIN wa_invites i ON i.clan=c.tag AND i.group_id=c.wa_group
-                WHERE c.tag=? AND c.wa_enabled=1
-            """, (clan,)).fetchone()
-        if access and access["url"]:
-            invitation = f"Enlace al grupo de WhatsApp de {name}\n{access['url']}"
-            hint = "Confirmé el registro y envié las normativas y la invitación al grupo del clan."
-        else:
-            invitation = (f"El líder de {name} todavía tiene que cargar el enlace del grupo."
-                          if access and access["wa_group"] else f"El líder de {name} todavía tiene que vincular el grupo de WhatsApp.")
-            hint = "Confirmé el registro e indiqué que falta configurar el acceso al grupo."
-        return respond(f"{message}\n\n{rules}\n\n{invitation}", hint=hint)
+        return respond(player_verification.web_registration(store))
+
     if action == "seguir" and active_clan and not selected:
         return respond(f"Tu perfil ya está vinculado a {display_name(active_clan)}. "
                        "Si querés el enlace del grupo, podés pedírmelo acá.")

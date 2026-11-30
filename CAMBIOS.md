@@ -78,3 +78,7 @@
 
 - Se alinean los enlaces de acceso, se agrupan los rankings en dos filas, vuelven las ayudas discretas y Premios aparece como tarjeta del lobby.
 - Las misiones guardadas con entradas de catálogo antiguas conservan sus registros y ya no impiden abrir la pantalla. El mismo paquete ofrece un arranque de Python para Bot-Hosting.net.
+
+- Configuración del clan incorpora designación de veteranos y permisos individuales por rol. El lobby muestra las misiones indicadas y las invitaciones configuradas.
+- Los comandos de registro abren el registro web. WhatsApp confirma el número desde Mi cuenta mediante un código temporal.
+- La vinculación de Discord abre OAuth automáticamente y muestra los datos de configuración necesarios.

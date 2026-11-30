@@ -20,6 +20,11 @@ CREATE TABLE IF NOT EXISTS browser_sessions (
 CREATE TABLE IF NOT EXISTS recovery_phones (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, phone TEXT NOT NULL, suffix TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS whatsapp_web_links (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    code TEXT UNIQUE NOT NULL, phone TEXT NOT NULL, suffix TEXT NOT NULL,
+    clan TEXT NOT NULL, player TEXT NOT NULL, expires INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS recovery_attempts (
     code TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
     version INTEGER, expires INTEGER NOT NULL, approved INTEGER NOT NULL DEFAULT 0
@@ -93,3 +98,27 @@ def approve_whatsapp(store, clan, phone, code, groups):
                 WHERE p.user_id=r.user_id AND u.version=r.version AND p.blocked=0 AND p.clan=? AND f.phone=?
             )""", (code, int(time.time()), clan, phone))
         return result.rowcount == 1
+
+
+def confirm_whatsapp_link(store, phone, code, clans):
+    if not phone or not re.fullmatch(r"[A-Za-z0-9_-]{24}", code):
+        return False
+    with store.db(write=True) as db:
+        proof = db.execute("""SELECT l.* FROM whatsapp_web_links l JOIN web_profiles p ON p.user_id=l.user_id
+            JOIN clans c ON c.tag=l.clan AND c.wa_enabled=1
+            WHERE l.phone=? AND l.code=? AND l.expires>? AND p.clan=l.clan AND p.player=l.player AND p.blocked=0""",
+            (phone, code, int(time.time()))).fetchone()
+        if not proof or proof["clan"] not in clans:
+            return False
+        previous = db.execute("SELECT player FROM wa_players WHERE clan=? AND phone=?",
+                              (proof["clan"], phone)).fetchone()
+        if previous and previous["player"] != proof["player"]:
+            return False
+        db.execute("""INSERT INTO wa_players(clan,player,phone) VALUES (?,?,?)
+            ON CONFLICT(clan,player) DO UPDATE SET phone=excluded.phone,
+            lid=CASE WHEN wa_players.phone=excluded.phone THEN wa_players.lid ELSE NULL END""",
+            (proof["clan"], proof["player"], phone))
+        db.execute("INSERT OR REPLACE INTO recovery_phones VALUES (?,?,?)", (proof["user_id"], phone, proof["suffix"]))
+        db.execute("DELETE FROM recovery_attempts WHERE user_id=?", (proof["user_id"],))
+        db.execute("DELETE FROM whatsapp_web_links WHERE user_id=?", (proof["user_id"],))
+        return True

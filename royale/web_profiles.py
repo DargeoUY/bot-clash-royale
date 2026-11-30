@@ -9,6 +9,15 @@ CREATE TABLE IF NOT EXISTS web_profiles (
     clan TEXT REFERENCES clans(tag) ON DELETE SET NULL,
     blocked INTEGER NOT NULL DEFAULT 0 CHECK(blocked IN (0,1))
 );
+CREATE TABLE IF NOT EXISTS web_veterans (
+    clan TEXT REFERENCES clans(tag) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY(clan,user_id)
+);
+CREATE TABLE IF NOT EXISTS web_community (
+    clan TEXT PRIMARY KEY REFERENCES clans(tag) ON DELETE CASCADE,
+    discord TEXT NOT NULL, telegram TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS web_permissions (
     clan TEXT NOT NULL REFERENCES clans(tag) ON DELETE CASCADE,
     subject TEXT NOT NULL,
@@ -46,9 +55,19 @@ def context(db, user):
 def permissions(db, clan, user_id, role, superuser=False):
     if superuser or role == "lider":
         return dict.fromkeys(LABELS, True)
+    veteran = role is None and db.execute("SELECT 1 FROM web_veterans WHERE clan=? AND user_id=?", (clan, user_id)).fetchone()
+    if veteran:
+        return {**DEFAULT_PLAYER, **load(db, clan, "players"), **load(db, clan, f"vet:{user_id}")}
     subject = ("co:" if role == "sublider" else "player:") + str(user_id)
     baseline = DEFAULT_COLEADER if role == "sublider" else {**DEFAULT_PLAYER, **load(db, clan, "players")}
     return {**baseline, **load(db, clan, subject)}
+
+
+def load_for_veteran(store, clan, person):
+    if not person:
+        return {}
+    with store.db() as db:
+        return {**DEFAULT_PLAYER, **load(db, clan, "players"), **load(db, clan, f"vet:{person['id']}")}
 
 
 def load(db, clan, subject):

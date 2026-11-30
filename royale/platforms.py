@@ -276,7 +276,7 @@ def setup_guild(token, guild, store):
             if metric:
                 config["topic"] = f"{METRICS[metric][0]}. Escribí /ranking en este canal."
             elif name_in_category == "como-registrarte":
-                config["topic"] = "Usá /registrar con el tag de tu perfil de Clash Royale."
+                config["topic"] = "Usá /registrar para abrir el registro web de ClashBot."
             channel = provision("channel:" + name_in_category, config, private)
             if metric:
                 rank_ids[metric] = channel
@@ -366,17 +366,7 @@ def run_job(store):
         if not token or not clan:
             raise ValueError("El servidor dejó de estar vinculado o el bot no está configurado.")
         if row["action"] in player_verification.VERIFY_COMMANDS or row["action"] == "verificar":
-            details = json.loads(row["payload"])
-            if details["clan"] != clan:
-                raise ValueError("El servidor cambió de clan.")
-            result = player_verification.handle(store, "discord", details["actor"], row["action"],
-                                                details["tag"], eligible={clan})
-            message = result["reply"]
-            if result.get("registered") and re.fullmatch(r"[0-9]{16,22}", details.get("member", "")):
-                try:
-                    add_member_role(store, token, row["guild"], details["member"])
-                except (ValueError, requests.RequestException):
-                    LOG.warning("No se pudo asignar el rol Miembro en Discord.")
+            message = player_verification.web_registration(store)
         elif row["action"] == "eliminar-canales":
             message = cleanup_guild(token, row["guild"], store, row["app"], row["channel"])
         else:
@@ -462,21 +452,7 @@ def discord_interaction(store, data, cfg):
             except sqlite3.OperationalError:
                 answer = "El bot está ocupado. Volvé a ejecutar el comando en unos segundos."
     elif name in player_verification.VERIFY_COMMANDS:
-        if not clan:
-            return interaction_message("Vinculá este servidor con un clan mediante /vincular.", private=True)
-        sender = str((data.get("member", {}).get("user") or {}).get("id", ""))
-        if not re.fullmatch(r"[0-9]{16,22}", sender):
-            return interaction_message("No pude identificar tu cuenta de Discord.", private=True)
-        payload = json.dumps({"actor": player_verification.actor_id(store, "discord", sender),
-                              "tag": str(options.get("tag", ""))[:32], "clan": clan, "member": sender})
-        try:
-            with store.db(write=True, timeout=0.75) as db:
-                db.execute("INSERT OR IGNORE INTO jobs(id,guild,token,app,created,action,payload) VALUES (?,?,?,?,?,?,?)",
-                           (data["id"], guild, store.crypto.encrypt(data["token"].encode()),
-                            data["application_id"], int(time.time()), name, payload))
-            return {"type": 5, "data": {"flags": 64}}
-        except sqlite3.OperationalError:
-            return interaction_message("El bot está ocupado. Volvé a intentar.", private=True)
+        return interaction_message(player_verification.web_registration(store), private=True)
     elif name == "ayuda":
         answer = "**Comandos de Discord**\n" + "\n".join(
             f"`/{command['name']}` — {command['description']}"

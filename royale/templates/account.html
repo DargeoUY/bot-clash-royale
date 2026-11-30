@@ -12,13 +12,14 @@
 <dl class="arena-facts">
   <div><dt>Tag de jugador</dt><dd>{{ g.profile.player or 'Sin vincular' }}</dd></div>
   <div><dt>Clan vinculado</dt><dd>{{ g.active_clan.name if g.active_clan else g.profile.clan or 'Sin vincular' }}</dd></div>
-  <div><dt>Rol activo</dt><dd>{{ 'Acceso al clan suspendido' if migration_notice else 'Líder' if g.clan_role == 'lider' else 'Co‑líder' if g.clan_role == 'sublider' else 'Jugador' if g.active_clan else 'Sin clan' }}</dd></div>
+  <div><dt>Rol activo</dt><dd>{{ 'Acceso al clan suspendido' if migration_notice else 'Líder' if g.clan_role == 'lider' else 'Co‑líder' if g.clan_role == 'sublider' else 'Veterano' if g.clan_role == 'veterano' else 'Jugador' if g.active_clan else 'Sin clan' }}</dd></div>
 </dl>
 {% endif %}
 <section id="recuperacion">
 <h2>Recuperación de cuenta</h2>
 {% if not g.user.super %}
-<p>Para que la recuperación funcione, tenés que estar en una comunidad vinculada a ClashBot que use el bot de la plataforma elegida. En WhatsApp, registrá también tu jugador con el bot de tu clan.</p>
+<p>Para que la recuperación funcione, tenés que estar en una comunidad vinculada a ClashBot que use el bot de la plataforma elegida. En WhatsApp, confirmá tu número enviando el código al bot de tu clan.</p>
+{% if whatsapp_code %}<p>Enviá por privado al bot de tu clan <code>!vincularweb {{ whatsapp_code.code }}</code>. Vence en 10 minutos.</p>{% endif %}
 {% if recovery_phone %}<p>WhatsApp vinculado, termina en {{ recovery_phone.suffix }}.</p>{% endif %}
 <form class="form" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="recovery-phone">
@@ -31,6 +32,7 @@
 <p class="muted">La recuperación por WhatsApp requiere un perfil de jugador y un clan vinculados.</p>
 {% endif %}
 <h3>Discord</h3>
+{% if discord_login_available and not discord_linked %}<p class="muted">Abrí el panel por su URL pública antes de vincular.</p>{% endif %}
 {% if discord_login_available %}
   {% if discord_linked %}<p class="muted">Discord está vinculado a esta cuenta.</p>
   {% else %}<form class="form" method="post" action="{{ url_for('discord_link_account') }}">
@@ -38,7 +40,7 @@
     <label>Confirmá tu contraseña actual<input type="password" name="actual" autocomplete="current-password" required></label>
     <button class="secondary">Vincular Discord</button>
   </form>{% endif %}
-{% else %}<button class="secondary" type="button" disabled>Vincular Discord</button><p class="muted">Disponible cuando se configure Discord OAuth en Superadmin.</p>{% endif %}
+{% else %}<button class="secondary" type="button" disabled>Vincular Discord</button><p class="muted">{{ discord_configuration }}</p>{% endif %}
 </section>
 <form class="form" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
   <label>Contraseña actual<input type="password" name="actual" autocomplete="current-password" required></label>

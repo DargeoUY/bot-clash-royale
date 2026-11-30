@@ -16,6 +16,16 @@ def configured(cfg):
                 and cfg.get("discord_oauth_secret"))
 
 
+def configuration_message(cfg):
+    if not re.fullmatch(r"https://[^/?#]+", cfg.get("public_url", "")):
+        return "En Superadmin falta la URL pública HTTPS del panel."
+    if not re.fullmatch(r"[0-9]{16,22}", cfg.get("discord_app", "")):
+        return "En Superadmin falta el ID de la aplicación de Discord."
+    if not cfg.get("discord_oauth_secret"):
+        return "En Superadmin falta el Client Secret de OAuth2 de Discord."
+    return "En el portal de Discord registrá esta URL de redirección: " + callback_url(cfg)
+
+
 def callback_url(cfg):
     return cfg["public_url"] + "/auth/discord/callback"
 

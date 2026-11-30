@@ -1,5 +1,6 @@
 {% extends "login.html" %}
 {% block title %}Continuar a Discord · ClashBot{% endblock %}
+{% block scripts %}{{ super() }}<script defer src="{{ url_for('static', filename='discord-continue.js') }}"></script>{% endblock %}
 {% block auth_form %}
 <div class="auth-form">
   <h1>Continuar a Discord</h1>

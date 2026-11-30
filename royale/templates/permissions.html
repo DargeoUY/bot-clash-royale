@@ -20,23 +20,38 @@
     </form>
   </section>
   <section class="panel work-panel">
-    <h2>Permisos por jugador registrado</h2>
+    <h2>Designar co‑líder, veterano o jugador</h2>
     {% if selected %}
     <form class="form" method="get">
-      <label>Cuenta<select name="usuario">{% for person in people %}<option value="{{ person.login }}" {{ 'selected' if selected.login == person.login }}>{{ person.login }} · {{ person.player }}{% if person.role == 'sublider' %} · Co‑líder{% endif %}</option>{% endfor %}</select></label>
+      <label>Cuenta<select name="usuario">{% for person in people %}<option value="{{ person.login }}" {{ 'selected' if selected.login == person.login }}>{{ person.login }} · {{ person.player }}{% if person.role == 'sublider' %} · Co‑líder{% elif person.role == 'veterano' %} · Veterano{% else %} · Jugador{% endif %}</option>{% endfor %}</select></label>
       <div><button class="secondary">Ver permisos</button></div>
     </form>
     <form class="form" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="login" value="{{ selected.login }}">
       <fieldset><legend>Permisos como jugador</legend>{{ options(player_keys, player_permissions, labels) }}</fieldset>
-      <div class="actions"><button name="action" value="player">Guardar permisos individuales</button><button class="secondary" name="action" value="inherit">Usar permisos generales</button></div>
+      <div class="actions"><button name="action" value="player">Guardar como jugador</button><button class="secondary" name="action" value="inherit">Usar permisos generales</button></div>
     </form>
     <form class="form" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="login" value="{{ selected.login }}">
       <fieldset><legend>Permisos como co‑líder</legend>{{ options(labels, co_permissions, labels) }}</fieldset>
       <div class="actions"><button name="action" value="coleader">Guardar como co‑líder</button>{% if selected.role == 'sublider' %}<button class="secondary" name="action" value="revoke">Quitar rol de co‑líder</button>{% endif %}</div>
     </form>
+    <form class="form" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="login" value="{{ selected.login }}">
+      <fieldset><legend>Permisos como veterano</legend>{{ options(labels, veteran_permissions, labels) }}</fieldset>
+      <button name="action" value="veteran">Guardar como veterano</button>
+    </form>
     {% else %}<p class="muted">Los jugadores aparecen al registrarse con el tag de su perfil y el del clan.</p>{% endif %}
   </section>
 </div>
+<section id="comunidad" class="panel work-panel">
+  <h2>Invitaciones de la comunidad</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Discord<input type="url" name="discord" value="{{ community.discord if community else '' }}"></label>
+    <label>Telegram<input type="url" name="telegram" value="{{ community.telegram if community else '' }}"></label>
+    <p>El enlace a WhatsApp se configura en Canales y mensajes.</p>
+    <button name="action" value="community">Guardar invitaciones</button>
+  </form>
+</section>
 {% endblock %}
