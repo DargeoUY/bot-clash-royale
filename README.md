@@ -14,6 +14,14 @@ El script muestra el usuario y contraseña de la primera instalación y abre el 
 
 En Linux o macOS, podés generar `.env` con `python3 preparar.py` y arrancar con `docker compose up -d --build --wait`. La web es el único servicio que publica un puerto. Para producción, configurá HTTPS delante de la web y cambiá `COOKIE_SECURE=1`.
 
+## Bot-Hosting.net
+
+Subí y extraé el mismo ZIP en la raíz del despliegue. Elegí Python 3.12 y configurá **bot_hosting.py** como archivo de inicio. El panel instala `requirements.txt` y el programa abre la web en el puerto asignado (`SERVER_PORT`) junto con el sincronizador. Activá el subdominio HTTPS del despliegue.
+
+Configurá `APP_SECRET`, `BOOTSTRAP_ADMIN`, `BOOTSTRAP_PASSWORD` y `COOKIE_SECURE=1` en las variables del panel o en un archivo privado `.env`. `APP_SECRET` requiere al menos 32 caracteres y la contraseña inicial, 12. Si migrás desde Docker, conservá el mismo `APP_SECRET` y colocá el respaldo SQLite en `data/royale.sqlite3` con el servidor apagado. El arranque usa esa ruta por defecto. No ejecutes `worker.py` por separado en ese mismo despliegue.
+
+Para WhatsApp, usá otro despliegue compatible con Node.js 22+ o tu puente actual en Docker. La carpeta del puente es `bridge/`, su archivo de inicio es `index.mjs` y usa su propio `package.json`. Configurá `BRIDGE_URL` con la URL HTTPS pública del panel y el mismo `BRIDGE_KEY` privado en el panel Python y el puente. Conservá los datos de sesión del puente para evitar vincular nuevamente el QR.
+
 ## Hosting con Python
 
 El proveedor debe ofrecer Python 3.11 o posterior, almacenamiento persistente local y un proceso de fondo continuo. La web puede arrancar como WSGI. La actualización cada cinco minutos y la conexión permanente con Discord requieren el proceso `worker.py` en ejecución.

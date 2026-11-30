@@ -14,8 +14,9 @@
       <label>Ranking<select name="metric" required>{% for key,label in rankings.items() %}<option value="{{ key }}" {{ 'selected' if config.metric == key }}>{{ label }}</option>{% endfor %}</select></label>
       <div class="grid">
         <label>Cantidad de ganadores<select name="places">{% for count in range(1, 11) %}<option value="{{ count }}" {{ 'selected' if config.places == count }}>{{ count }} {{ 'puesto' if count == 1 else 'puestos' }}</option>{% endfor %}</select></label>
-        <label>Puntaje mínimo (0 para desactivar)<input name="minimum" type="number" min="0" max="10000000" value="{{ config.minimum }}" required></label>
       </div>
+      <details class="reward-group"><summary>Opciones adicionales</summary>
+        <label>Puntaje mínimo (0 para desactivar)<input name="minimum" type="number" min="0" max="10000000" value="{{ config.minimum }}" required></label>
       <fieldset class="reward-group">
         <legend>Mensaje para los ganadores</legend>
         <label>Premios por puesto<textarea name="prizes" maxlength="260" rows="3" placeholder="Primer premio&#10;Segundo premio">{{ config.prizes }}</textarea><small>Escribí un premio por línea, empezando por el primer puesto.</small></label>
@@ -41,6 +42,7 @@
       </fieldset>
       <label>Fecha del cierre para vista previa o envío manual<input type="date" name="cutoff" value="{{ cutoff or '' }}" min="{{ oldest }}" max="{{ today }}"></label>
       <p class="muted">Si dejás la fecha vacía, se usa el cierre más reciente del ranking elegido. El envío manual usa la última configuración guardada.</p>
+      </details>
       <div class="actions">
         <button type="submit" name="action" value="save">Guardar premio</button>
         <button class="secondary" type="submit" name="action" value="preview">Vista previa</button>

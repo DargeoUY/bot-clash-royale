@@ -105,6 +105,17 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.form(browser, "/recuperar", reset).status_code, 302)
         self.assertFalse(account_security.approve_whatsapp(self.store, CLAN, phone, code, ["1@g.us"]))
 
+    def test_missions_page_tolerates_legacy_catalog_entries(self):
+        self.login(self.client)
+        with self.store.db(write=True) as db:
+            db.execute("INSERT INTO mission_days(clan,day,template,goal,points) VALUES (?,?,?,1,2)",
+                       (CLAN, self.today.isoformat(), "legacy-mission"))
+            db.execute("INSERT INTO mission_selection VALUES (?, 'random', NULL, ?)", (CLAN, "legacy"))
+        response = self.client.get(self.path + "/misiones")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("catálogo anterior", response.text)
+        self.assertEqual(self.client.get(self.path).status_code, 200)
+
     def test_tournament_schedule_shared_snapshot_and_public_revocation(self):
         self.login(self.client)
         self.store.set_settings({"public_url": "https://example.test"})

@@ -14,10 +14,11 @@
   <div class="arena-two-panels">
   <section class="panel work-panel">
     <header class="arena-panel-heading"><span class="arena-stat-icon peach">{{ icon('flag') }}</span><div><h2>Misión de hoy</h2><small>{{ today[8:] }}/{{ today[5:7] }}/{{ today[:4] }}</small></div></header>
-    {% if mission %}
+    {% if mission and mission.template in catalog %}
     <p class="mission-today-title"><strong>{{ catalog[mission.template][0] }}</strong> <span class="pill">+{{ mission.points }} puntos base por jugador</span></p>
     <p class="muted">{{ mission_requirements(catalog[mission.template]) }}</p>
     <div class="mission-today-progress"><progress max="{{ mission.goal }}" value="{{ completed_total }}" aria-label="Avance de la misión"></progress><strong>{{ completed_total }} / {{ mission.goal }} jugadores</strong></div>
+    {% elif mission %}<p class="notice">Esta misión se guardó con un catálogo anterior. Sus datos se conservan y podés configurar la próxima misión.</p>
     {% elif assignments and assignments[0].day == today %}<p class="notice">La misión de hoy está pendiente de ejecución.</p>
     {% elif config.enabled %}<p class="notice">La misión aparecerá cuando el bot la prepare.</p>
     {% else %}<p class="notice">Activá las misiones para abrir el desafío del día.</p>{% endif %}

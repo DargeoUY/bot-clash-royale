@@ -73,3 +73,8 @@
 
 - El registro comprueba cuatro cartas aleatorias en el mazo activo mediante el perfil de Supercell y abre Mi cuenta al terminar.
 - El login incorpora recuperación por Discord o WhatsApp y un enlace al Discord del proyecto configurable por superadmin. La sesión web se cierra tras cinco minutos sin interacción.
+
+### Ajustes de interfaz y despliegue
+
+- Se alinean los enlaces de acceso, se agrupan los rankings en dos filas, vuelven las ayudas discretas y Premios aparece como tarjeta del lobby.
+- Las misiones guardadas con entradas de catálogo antiguas conservan sus registros y ya no impiden abrir la pantalla. El mismo paquete ofrece un arranque de Python para Bot-Hosting.net.

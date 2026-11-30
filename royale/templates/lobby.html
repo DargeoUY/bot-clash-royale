@@ -21,7 +21,6 @@
   <img class="cover-photo" src="{{ url_for('static', filename='images/arena.webp') }}" alt="" fetchpriority="high">
   <div class="lobby-heading"><h1>Lobby</h1><p>Guía del panel y últimas actualizaciones.</p></div>
 </section>
-{% if key %}{% include "lobby_rewards.html" %}{% endif %}
 <section class="lobby-guide-section" aria-labelledby="guia">
   <div class="lobby-section-heading"><h2 id="guia">Qué podés hacer</h2></div>
   <div class="lobby-guide">
@@ -41,6 +40,11 @@
         {{ guide_item('Misión del día', 'Misiones diarias con meta, avance y quién cumplió. El líder configura el desafío o lo indica para una fecha. Un co‑líder autorizado puede ejecutarlo desde las 08:00 de Uruguay.', url_for('clan_missions', clan=key) if key and (perms.missions or perms.launch)) }}
         {{ guide_item('Publicaciones e inactividad', 'Programá el podio y elegí dónde avisar por inactividad. En WhatsApp se menciona al jugador vinculado que está en el grupo y se usa su nombre en los demás casos.', url_for('clan_reports', clan=key) if key and perms.alerts) }}
       </dl>
+    </article>
+    <article class="panel lobby-guide-card">
+      {{ heading('trophy', 'Premios del clan', 'peach') }}
+      <dl>{{ guide_item('Premios', 'Consultá los ganadores de tu clan y sus distinciones.', url_for('clan_rewards', clan=key) if key and perms.alerts) }}</dl>
+      {% if key %}{% include "lobby_rewards.html" %}{% endif %}
     </article>
     <article class="panel lobby-guide-card">
       {{ heading('settings', 'Configuración del clan', 'mint') }}

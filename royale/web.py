@@ -1153,7 +1153,7 @@ def create_app(config=None):
         return render_template("dashboard.html", clan=info, metrics=METRICS, selected=selected, today=today, oldest=oldest_day(today),
                                history_download=bool(g.user["super"] or info["role"]),
                                trends=trends, history_expiring=history_expiring, notice_days=NOTICE_DAYS, standings=standings, war=war,
-                               active_mission=mission, mission_title=missions.TEMPLATES[mission["template"]][0] if mission else None,
+                               active_mission=mission, mission_title=missions.TEMPLATES.get(mission["template"], ("Misión sin instrucciones disponibles",))[0] if mission else None,
                                roles=ROLES, participation_note=PARTICIPATION_NOTE, manager=bool(g.user["super"] or info["role"] == "lider"))
 
     def filters():
@@ -1910,7 +1910,7 @@ def create_app(config=None):
             elif discord_mode == "mission":
                 mission = db.execute("SELECT * FROM mission_days WHERE clan=? AND day=?",
                                      (clan, preview_day.isoformat())).fetchone()
-                if mission:
+                if mission and mission["template"] in missions.TEMPLATES:
                     completed = db.execute("SELECT tag,name FROM mission_completions WHERE clan=? AND day=? "
                                            "ORDER BY name COLLATE NOCASE,tag", (clan, preview_day.isoformat())).fetchall()
                     discord_example = missions.announcement(mission, completed, "Misión del día")

@@ -30,7 +30,7 @@
       ('Guerra sin mazos','Sí: se observó un día de guerra y el jugador tiene cero mazos usados y cero batallas registradas. Sin datos: el bot no observó la guerra ese día.'),
       ('Estado','Indica si se registró actividad computada para el jugador ese día.'),
       ('Puntos','Puntaje de participación calculado con las reglas del clan para esa fecha.')
-    ] %}<th scope="col"><span class="column-help" tabindex="0" aria-describedby="activity-help-{{ loop.index }}">{{ label }}<span class="column-tooltip" id="activity-help-{{ loop.index }}" role="tooltip">{{ help }}</span></span></th>{% endfor %}</tr></thead>
+    ] %}<th scope="col" title="{{ help }}">{{ label }}</th>{% endfor %}</tr></thead>
     <tbody>{% for item in rows %}
       <tr><td><details><summary>{{ item.name }} · {{ item.tag }}</summary>
         <p>{{ 'Con actividad' if item.active else 'Sin actividad registrada' }}.</p>

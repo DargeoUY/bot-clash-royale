@@ -111,23 +111,27 @@
         <a class="button secondary" id="history" href="{{ url_for('export', clan=clan.tag, history=1) }}">CSV de 12 meses</a></div>
       </header>
       <div class="ranking-controls">
+        <div class="ranking-type-row">
         <div class="actions" role="group" aria-label="Tipo de ranking">
           <button type="button" class="secondary" data-ranking-family="participacion">Participación</button>
           <button type="button" class="secondary" data-ranking-family="copas">Evento de copas</button>
           <button type="button" class="secondary" data-ranking-family="rio">Río</button>
           <button type="button" class="secondary" data-ranking-family="donaciones">Donaciones</button>
         </div>
+      <div class="ranking-classics" role="group" aria-label="Clasificaciones clásicas">
+        <button type="button" class="secondary" data-ranking-classic="copas">Copas clásicas</button>
+        <button type="button" class="secondary" data-ranking-classic="rio">Fama de guerra</button>
+        <button type="button" class="secondary" data-ranking-classic="mazos">Mazos de guerra</button>
+        <button type="button" class="secondary" data-ranking-classic="donaciones">Donaciones clásicas</button>
+      </div>
+        </div>
+        <div class="ranking-filter-row">
         <div class="actions ranking-period" role="group" aria-label="Período del ranking">
           <button type="button" class="secondary" data-ranking-period="semanal">Semana</button>
           <button type="button" class="secondary" data-ranking-period="mensual">Mes</button>
         </div>
         <label>Fecha de corte<input type="date" id="date-filter" min="{{ oldest }}" max="{{ today }}" value="{{ today }}"></label>
       </div>
-      <div class="actions ranking-classics" role="group" aria-label="Clasificaciones clásicas">
-        <button type="button" class="secondary" data-ranking-classic="copas">Copas clásicas</button>
-        <button type="button" class="secondary" data-ranking-classic="rio">Fama de guerra</button>
-        <button type="button" class="secondary" data-ranking-classic="mazos">Mazos de guerra</button>
-        <button type="button" class="secondary" data-ranking-classic="donaciones">Donaciones clásicas</button>
       </div>
       <p class="muted" id="ranking-note" role="status">Cargando clasificación…</p>
       <section class="ranking-visual" id="ranking-visual" aria-labelledby="chart-title" hidden>

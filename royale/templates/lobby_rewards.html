@@ -1,12 +1,3 @@
-{% from "arena_icons.html" import icon %}
-<section class="panel work-panel" aria-labelledby="lobby-rewards-title">
-  <header class="section-top">
-    <div class="arena-panel-heading">
-      <span class="arena-stat-icon peach">{{ icon('trophy') }}</span>
-      <h2 id="lobby-rewards-title">Premios del clan</h2>
-    </div>
-    {% if perms.alerts %}<a class="button secondary" href="{{ url_for('clan_rewards', clan=key) }}">Gestionar premios</a>{% endif %}
-  </header>
   {% if publications %}
     {% for award in publications %}
     <details class="lobby-invites" {% if loop.first %}open{% endif %}>
@@ -28,4 +19,3 @@
   {% else %}
     <p class="muted">Los resultados aparecerán acá cuando el clan publique un premio.</p>
   {% endif %}
-</section>

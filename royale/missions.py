@@ -91,8 +91,15 @@ def selection(db, clan):
     row = db.execute("SELECT mode,fixed,pool FROM mission_selection WHERE clan=?", (clan,)).fetchone()
     if row is None:
         return {"mode": "random", "fixed": None, "pool": list(TEMPLATES)}
-    return {"mode": row["mode"], "fixed": row["fixed"],
-            "pool": [slug for slug in json.loads(row["pool"]) if slug in TEMPLATES]}
+    try:
+        pool = json.loads(row["pool"])
+    except (TypeError, ValueError):
+        pool = None
+    if not isinstance(pool, list):
+        pool = list(TEMPLATES)
+    fixed = row["fixed"] if row["fixed"] in TEMPLATES else None
+    return {"mode": "fixed" if row["mode"] == "fixed" and fixed else "random", "fixed": fixed,
+            "pool": [slug for slug in pool if isinstance(slug, str) and slug in TEMPLATES]}
 
 
 def requirements_text(template):
@@ -146,7 +153,10 @@ def open_mission(db, config, day, *, delegation_id=None):
 def mission_progress(db, mission):
     day = datetime.fromisoformat(mission["day"]).date()
     start, stop = midnight(day), midnight(day + timedelta(days=1))
-    _, *targets = TEMPLATES[mission["template"]]
+    template = TEMPLATES.get(mission["template"])
+    if template is None:
+        return []
+    _, *targets = template
     metrics = ("donations", "trophies", "river", "decks")
     rows = db.execute("""
         WITH results AS (
@@ -283,6 +293,8 @@ def evaluate(store, now=None):
             for mission in db.execute("""
                 SELECT * FROM mission_days WHERE clan=? AND closed=0 AND day<=? ORDER BY day
             """, (clan, day.isoformat())).fetchall():
+                if mission["template"] not in TEMPLATES:
+                    continue
                 completed = award(db, mission)
                 if mission["day"] < day.isoformat():
                     if now.hour >= 8 or mission["day"] < (day - timedelta(days=1)).isoformat():
