@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS reward_runs (
     winners INTEGER NOT NULL,
     PRIMARY KEY (rule, cutoff)
 );
+CREATE TABLE IF NOT EXISTS reward_results (
+    rule INTEGER NOT NULL,
+    cutoff TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    PRIMARY KEY (rule, cutoff),
+    FOREIGN KEY (rule, cutoff) REFERENCES reward_runs(rule, cutoff) ON DELETE CASCADE
+);
 """
 
 RANKINGS = {key: METRICS[key][0] for key in METRICS if key in reports.PERIOD_METRICS}
@@ -83,7 +90,7 @@ def linked_config(config, info):
                 whatsapp=config["whatsapp"] and config.get("whatsapp_binding") == list(reports.binding(info, "whatsapp")))
 
 
-def preview(db, info, config, cutoff, today):
+def render_result(db, info, config, cutoff, today):
     metric = config["metric"]
     ranking = get_ranking(db, info["tag"], metric, cutoff, today)
     winners = [entry for entry in ranking if entry["score"] >= config["minimum"]][:config["places"]]
@@ -98,15 +105,38 @@ def preview(db, info, config, cutoff, today):
         return TOKEN.sub(lambda match: str(values[match[1]]), template)
 
     lines = [render(config["intro"])]
+    podium = []
     for position, winner in enumerate(winners, 1):
         prize = prizes[position - 1].strip() if position <= len(prizes) else ""
+        name = reports.safe_label(winner["name"])
+        podium.append({"name": name, "score": winner["score"], "prize": prize})
         lines.append(render(config["line"], dict(
-            puesto=position, jugador=reports.safe_label(winner["name"]), tag=winner["tag"],
+            puesto=position, jugador=name, tag=winner["tag"],
             puntaje=winner["score"], distincion=f" · {prize}" if prize else "")))
     if not winners:
         lines.append(render(config["empty"]) or DEFAULTS["empty"].replace("{minimo}", str(config["minimum"])))
     lines.append(render(config["ending"]))
-    return "\n".join(part for part in lines if part.strip()), len(winners)
+    return "\n".join(part for part in lines if part.strip()), podium
+
+
+def preview(db, info, config, cutoff, today):
+    message, podium = render_result(db, info, config, cutoff, today)
+    return message, len(podium)
+
+
+def recent_publications(db, clan):
+    rows = db.execute("""
+        SELECT run.cutoff, run.winners, result.snapshot
+        FROM reward_runs run JOIN reward_rules rule ON rule.id=run.rule
+        LEFT JOIN reward_results result ON result.rule=run.rule AND result.cutoff=run.cutoff
+        WHERE rule.clan=? AND EXISTS (
+            SELECT 1 FROM report_outbox sent WHERE sent.clan=rule.clan AND sent.kind='reward'
+            AND sent.cycle=(run.rule || ':' || run.cutoff) AND sent.sent=1
+        )
+        ORDER BY run.created DESC, run.rule DESC LIMIT 6
+    """, (clan,))
+    return [dict(json.loads(row["snapshot"]) if row["snapshot"] else {"title": "Premio del clan"},
+                 cutoff=row["cutoff"], count=row["winners"]) for row in rows]
 
 
 def enqueue(db, info, config, cutoff, today, now, *, automatic=False):
@@ -119,13 +149,18 @@ def enqueue(db, info, config, cutoff, today, now, *, automatic=False):
     needed = "river_updated" if config["metric"].startswith("rio") else "updated"
     if automatic and (not info[needed] or info[needed] < midnight(cutoff)):
         return "waiting"
-    body, count = preview(db, info, config, cutoff, today)
+    body, podium = render_result(db, info, config, cutoff, today)
+    count = len(podium)
     if not count and not config["no_winner"]:
         return "empty"
     if len(body) > 1850:
         return "too-long"
     db.execute("INSERT INTO reward_runs(rule,cutoff,created,winners) VALUES (?,?,?,?)",
                (config["id"], cutoff.isoformat(), now, count))
+    db.execute("INSERT INTO reward_results VALUES (?,?,?)",
+               (config["id"], cutoff.isoformat(), json.dumps({
+                   "title": config["title"], "ranking": RANKINGS[config["metric"]], "podium": podium
+               }, ensure_ascii=False)))
     reports.queue(db, info, "reward", f"{config['id']}:{cutoff.isoformat()}", targets, body, now)
     return "queued"
 

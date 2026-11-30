@@ -64,3 +64,7 @@
 - Seguimiento de torneos de jugadores por tag y por ventana horaria IANA. El worker reutiliza el limitador de Supercell y guarda una tabla por seguimiento. El panel público, WhatsApp y Telegram leen esa tabla. El enlace se genera y retira por torneo desde el panel.
 - Discord crea `torneos-en-vivo` e `historial-de-torneos` con los mismos permisos de lectura. La tabla reemplaza el mensaje anterior del bot y el resultado archivado distingue el fin confirmado de la última lectura de la ventana.
 - Nuevas gráficas de integrantes y copas oficiales del clan, con puesto local y global cuando está disponible. Calendario compacto, filtros alineados, explicaciones de columnas y configuración guiada de premios.
+
+### Premios en el lobby
+
+- El lobby muestra los resultados recientes publicados del clan activo y ofrece acceso directo a la gestión a quienes tienen permiso de Avisos.

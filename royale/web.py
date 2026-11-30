@@ -289,7 +289,10 @@ def create_app(config=None):
             return start_verified_session(user)
         if not g.user:
             return render_login()
-        return render_template("lobby.html", invites=invite_urls(store.get_settings()), release_history=RELEASE_HISTORY)
+        with store.db() as db:
+            publications = rewards.recent_publications(db, g.active_clan["tag"]) if g.active_clan else []
+        return render_template("lobby.html", invites=invite_urls(store.get_settings()),
+                               release_history=RELEASE_HISTORY, publications=publications)
 
     def registration_limited(db, scope, now, *, maximum):
         counter = db.execute("SELECT count,expires FROM login_limits WHERE scope=?", (scope,)).fetchone()

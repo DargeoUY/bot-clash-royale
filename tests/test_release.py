@@ -195,6 +195,20 @@ class ReleaseTest(unittest.TestCase):
             jobs = db.execute("SELECT platform,body FROM report_outbox WHERE kind='reward' ORDER BY platform").fetchall()
         self.assertEqual([job["platform"] for job in jobs], ["telegram", "whatsapp"])
         self.assertTrue(all("Campeona" in job["body"] for job in jobs))
+        self.client.get(self.path)
+        self.assertNotIn("Campeona", self.client.get("/").text)
+        with self.store.db(write=True) as db:
+            db.execute("UPDATE report_outbox SET sent=1 WHERE kind='reward' AND platform='telegram'")
+            changed = dict(rule, title="Título editado")
+            db.execute("UPDATE reward_rules SET settings=? WHERE id=?", (json.dumps(changed), rule["id"]))
+        lobby = self.client.get("/").text
+        self.assertIn("Campeona", lobby)
+        self.assertIn("Premio de copas", lobby)
+        self.assertNotIn("Título editado", lobby)
+        self.assertNotIn(PLAYER, lobby)
+        self.client.get("/clan/" + quote(OTHER, safe=""))
+        self.assertNotIn("Campeona", self.client.get("/").text)
+
 
     def test_delegation_and_discord_cards(self):
         self.register()

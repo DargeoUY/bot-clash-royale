@@ -1,0 +1,31 @@
+{% from "arena_icons.html" import icon %}
+<section class="panel work-panel" aria-labelledby="lobby-rewards-title">
+  <header class="section-top">
+    <div class="arena-panel-heading">
+      <span class="arena-stat-icon peach">{{ icon('trophy') }}</span>
+      <h2 id="lobby-rewards-title">Premios del clan</h2>
+    </div>
+    {% if perms.alerts %}<a class="button secondary" href="{{ url_for('clan_rewards', clan=key) }}">Gestionar premios</a>{% endif %}
+  </header>
+  {% if publications %}
+    {% for award in publications %}
+    <details class="lobby-invites" {% if loop.first %}open{% endif %}>
+      <summary>{{ award.title }} · {{ award.cutoff[8:10] }}/{{ award.cutoff[5:7] }}/{{ award.cutoff[:4] }}</summary>
+      {% if award.ranking %}<p class="muted">{{ award.ranking }}</p>{% endif %}
+      {% if award.podium %}
+      <ol>
+        {% for winner in award.podium %}
+        <li><strong>{{ winner.name }}</strong> · {{ winner.score }}{% if winner.prize %} · {{ winner.prize }}{% endif %}</li>
+        {% endfor %}
+      </ol>
+      {% elif award.count %}
+      <p>{{ award.count }} {{ 'ganador' if award.count == 1 else 'ganadores' }} en el anuncio original.</p>
+      {% else %}
+      <p>Sin ganadores en este período.</p>
+      {% endif %}
+    </details>
+    {% endfor %}
+  {% else %}
+    <p class="muted">Los resultados aparecerán acá cuando el clan publique un premio.</p>
+  {% endif %}
+</section>
