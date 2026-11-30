@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Mazo compartido · ClashBot{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('deck_share_asset', filename='royale.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('deck_share_asset', filename='royale.js') }}" defer></script>{% endblock %}
+{% block content %}
+<section class="panel work-panel shared-deck">
+  <h1>Mazo compartido</h1>
+  <ul class="arena-deck-list" aria-label="Cartas del mazo">
+    {% for card in cards %}
+      <li>
+        {% if card.image %}
+          <img src="{{ url_for('deck_share_asset', filename=card.image[8:]) if card.image.startswith('/static/') else card.image }}" alt="" width="112" height="150">
+        {% endif %}
+        <span>{{ card.name }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+  {% if game_url %}
+  <div class="actions">
+    <a class="button" href="{{ game_url }}">Copiar mazo en Clash Royale</a>
+    <button type="button" class="secondary" id="copy-game-deck" data-link="{{ game_url }}" hidden>Copiar enlace de juego</button>
+  </div>
+  <p class="muted">Abrí el enlace en un móvil con Clash Royale y elegí dónde guardar el mazo. El enlace importa las ocho cartas base.</p>
+  <p id="copy-game-deck-status" role="status"></p>
+  {% endif %}
+</section>
+{% endblock %}

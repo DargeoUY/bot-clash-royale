@@ -1,0 +1,34 @@
+{% macro chart(records, title, unit) %}
+<section class="panel work-panel clan-history-chart">
+  <h2>{{ title }}</h2>
+  {% if records %}
+  <p><strong>{{ records[-1][1] }}</strong> {{ unit }} <small>· {{ records[-1][0] }}</small></p>
+  <svg viewBox="0 0 420 100" role="img" aria-label="{{ title }}, del {{ records[0][0] }} al {{ records[-1][0] }}">
+    {% set values = records|map(attribute=1)|list %}
+    {% set low = values|min %}{% set spread = [1, values|max - low]|max %}
+    <path d="M10 20H410 M10 50H410 M10 80H410" class="trend-grid"/>
+    <polyline class="trend-series" points="{% for day,value in records %}{{ 10 + loop.index0 * 400 / ([1,records|length - 1]|max) }},{{ 80 - (value-low) * 60 / spread }} {% endfor %}"/>
+    {% for day,value in records %}
+    <circle cx="{{ 10 + loop.index0 * 400 / ([1,records|length - 1]|max) }}" cy="{{ 80 - (value-low) * 60 / spread }}" r="{{ 5 if records|length == 1 else 3 }}"><title>{{ day }} · {{ value }} {{ unit }}</title></circle>
+    {% endfor %}
+  </svg>
+  <div class="chart-dates"><small>{{ records[0][0] }}</small><small>{{ records[-1][0] }}</small></div>
+  <details><summary>Ver datos por fecha</summary><div class="table-wrap">
+    <table><thead><tr><th scope="col">Fecha</th><th scope="col">{{ unit|capitalize }}</th></tr></thead>
+    <tbody>{% for day,value in records|reverse %}<tr><td>{{ day }}</td><td>{{ value }}</td></tr>{% endfor %}</tbody></table>
+  </div></details>
+  {% else %}<p class="muted">El historial se completará a medida que se sincronice el clan.</p>{% endif %}
+  {{ caller() }}
+</section>
+{% endmacro %}
+<div class="grid clan-history-grid">
+  {% call chart(trends.members, 'Historial de integrantes', 'jugadores') %}{% endcall %}
+  {% call chart(trends.score, 'Historial de copas del clan', 'copas') %}
+    <dl class="clan-position-list">
+      {% for key,label in [('local','Local' ~ (' · ' ~ trends.local if trends.local else '')), ('global','Global')] %}
+      {% set entry = trends.positions.get(key) %}
+      <div><dt>{{ label }}</dt><dd>{{ ('#' ~ entry.rank if entry.rank is not none else 'Fuera de la tabla consultada') if entry else 'Sin datos' }}</dd></div>
+      {% endfor %}
+    </dl>
+  {% endcall %}
+</div>

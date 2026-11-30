@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ event.title }} · Torneos ClashBot{% endblock %}
+{% block content %}
+<section class="hero">
+  <div><h1>{{ event.data.name if event.title == event.tag and event.data.name else event.title }}</h1>
+  <p>{{ event.tag }} · {{ event.state }} · {{ event.zone }}</p>
+  <p>{{ event.starts_label }} a {{ event.ends_label }}</p></div>
+</section>
+<section class="panel work-panel" {% if refresh %}data-tournament-refresh="{{ refresh }}"{% endif %}>
+  <h2>Tabla de posiciones</h2>
+  {% if event.observed %}<p class="muted">Última actualización: {{ event.observed_label }}</p>{% endif %}
+  {% if event.state == 'Finalizado' and event.data.status != 'ended' and event.observed %}<p class="muted">Última tabla registrada dentro del horario programado.</p>{% endif %}
+  {% include "tournament_table.html" %}
+</section>
+<script defer src="{{ url_for('static', filename='tournament.js') }}"></script>
+{% endblock %}

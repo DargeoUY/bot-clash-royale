@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "arena_icons.html" import icon %}
+{% from "invites.html" import actions with context %}
+{% block title %}Ingresar · ClashBot{% endblock %}
+{% block scripts %}
+  {{ super() }}
+  {% if captcha %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
+{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{% block content %}
+<section class="auth-wrap">
+  <div class="login-hero">
+    <img class="cover-photo" src="{{ url_for('static', filename='images/arena.webp') }}" alt="" fetchpriority="high">
+    <div class="access-hero-text"><a class="arena-brand" href="{{ url_for('index') }}"><span class="arena-crest" aria-hidden="true">{{ icon('crown') }}</span>ClashBot</a><h2>Arena de clan</h2><p>Actividad, rankings y misiones de tu clan.</p></div>
+  </div>
+  <div class="auth-card">
+    {% block auth_form %}
+    <form class="form auth-form" method="post">
+      <h1>Iniciar sesión</h1>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+      <label>Usuario<input name="login" autocomplete="username" required></label>
+      <label for="password">Contraseña</label>
+      <div class="password-field">
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="button" id="show-password" aria-label="Mostrar contraseña" aria-controls="password">
+        <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+        <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M10 6.2c.6-.1 1.3-.2 2-.2 6.4 0 10 6 10 6a16 16 0 0 1-2.6 3.1M6.1 7.7A17 17 0 0 0 2 12s3.6 6 10 6c1.7 0 3.2-.4 4.5-1"/></svg>
+      </button>
+      </div>
+      {% include "turnstile_widget.html" %}
+      <button class="arena-submit" type="submit">Entrar</button>
+    </form>
+    <div class="arena-access-options">
+      {% if discord_login_available %}
+      <a class="button arena-discord" href="{{ url_for('discord_login') }}">{{ icon('discord') }} Entrar con Discord</a>
+      {% endif %}
+      <a href="{{ url_for('register') }}">Crear cuenta</a>
+    </div>
+    
+    {% endblock %}
+    {% block login_invites %}
+    <section class="auth-invites" aria-labelledby="login-invites">
+      <h3 id="login-invites">Invitaciones de bots</h3>
+      {{ actions(invites, compact=true) }}
+    </section>
+    {% endblock %}
+  </div>
+</section>
+{% endblock %}

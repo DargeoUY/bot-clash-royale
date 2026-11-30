@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block section_label %}Permisos{% endblock %}
+{% block title %}Permisos · {{ clan.name }}{% endblock %}
+{% macro options(keys, values, labels) %}
+{% for key in keys %}<label class="check"><input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if values.get(key) }}> {{ labels[key] }}</label>{% endfor %}
+{% endmacro %}
+{% block content %}
+<section class="hero"><div><h1>Configuración</h1><p>Administrá los permisos de tu clan y los destinos de sus mensajes.</p></div></section>
+<nav class="arena-tabs" aria-label="Configuración del clan">
+  <a href="{{ url_for('clan_permissions', clan=clan.tag) }}" aria-current="page">Permisos del clan</a>
+  <a href="{{ url_for('channels', clan=clan.tag) }}">Canales y mensajes</a>
+</nav>
+<div class="arena-two-panels">
+  <section class="panel work-panel">
+    <h2>Permisos generales de jugadores</h2>
+    <form class="form" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {{ options(player_keys, defaults, labels) }}
+      <button name="action" value="default">Guardar permisos generales</button>
+    </form>
+  </section>
+  <section class="panel work-panel">
+    <h2>Permisos por jugador registrado</h2>
+    {% if selected %}
+    <form class="form" method="get">
+      <label>Cuenta<select name="usuario">{% for person in people %}<option value="{{ person.login }}" {{ 'selected' if selected.login == person.login }}>{{ person.login }} · {{ person.player }}{% if person.role == 'sublider' %} · Co‑líder{% endif %}</option>{% endfor %}</select></label>
+      <div><button class="secondary">Ver permisos</button></div>
+    </form>
+    <form class="form" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="login" value="{{ selected.login }}">
+      <fieldset><legend>Permisos como jugador</legend>{{ options(player_keys, player_permissions, labels) }}</fieldset>
+      <div class="actions"><button name="action" value="player">Guardar permisos individuales</button><button class="secondary" name="action" value="inherit">Usar permisos generales</button></div>
+    </form>
+    <form class="form" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="login" value="{{ selected.login }}">
+      <fieldset><legend>Permisos como co‑líder</legend>{{ options(labels, co_permissions, labels) }}</fieldset>
+      <div class="actions"><button name="action" value="coleader">Guardar como co‑líder</button>{% if selected.role == 'sublider' %}<button class="secondary" name="action" value="revoke">Quitar rol de co‑líder</button>{% endif %}</div>
+    </form>
+    {% else %}<p class="muted">Los jugadores aparecen al registrarse con el tag de su perfil y el del clan.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

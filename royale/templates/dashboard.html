@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% from "arena_icons.html" import icon %}
+{% block section_label %}Resumen{% endblock %}
+{% block title %}{{ clan.name }} · ClashBot{% endblock %}
+{% block body_class %}dashboard-page{% endblock %}
+{% block content %}
+<div id="dashboard" class="arena-dashboard" data-source="{{ url_for('clan_data', clan=clan.tag) }}" data-overview="{{ url_for('clan_overview', clan=clan.tag) }}" data-export="{{ url_for('export', clan=clan.tag) }}" data-today="{{ today }}" data-participation-note="{{ participation_note }}" data-activity="{{ url_for('clan_activity', clan=clan.tag) }}"
+  data-rankings="{{ 1 if clan.permissions.rankings else 0 }}" data-can-activity="{{ 1 if clan.permissions.activity else 0 }}" data-profile="{{ g.user.id }}">
+  <div class="arena-views">
+    <section id="resumen" aria-label="Resumen del clan">
+<section class="hero dash-hero">
+  <div class="arena-hero-copy">
+    <span class="arena-clan-tag">{{ icon('shield') }} {{ clan.tag }}</span>
+    <h1>Arena de clan</h1>
+    <p>Seguí la guerra, las misiones y el ranking de <strong id="clan-name">{{ clan.name }}</strong>.</p>
+    <p class="hero-sync" id="status" role="status">Cargando estadísticas…</p>
+  </div>
+</section>
+  <section class="stats" aria-label="Estadísticas de clan">
+    <article class="panel stat"><span class="arena-stat-icon">{{ icon('users') }}</span><div><span>Miembros</span><strong id="members-total">—</strong><small>De 50 plazas</small></div></article>
+    <article class="panel stat"><span class="arena-stat-icon peach">{{ icon('trophy') }}</span><div><span>Copas de clan</span><strong id="clan-score">—</strong><small>Clasificación general</small></div></article>
+    <article class="panel stat"><span class="arena-stat-icon rose">{{ icon('swords') }}</span><div><span>Copas de guerra</span><strong id="war-score">—</strong><small>Clasificación del río</small></div></article>
+    <article class="panel stat"><span class="arena-stat-icon mint">{{ icon('cards') }}</span><div><span>Mazos usados hoy</span><strong id="decks-today">—</strong><small>Guerra actual</small></div></article>
+  </section>
+      {% include "clan_trends.html" %}
+      <div class="release-overview">
+      <section class="panel work-panel" {% if not clan.permissions.activity %}hidden{% endif %}>
+      <div class="section-top overview-head">
+        <div class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('trend') }}</span><div><h2>Actividad del clan</h2><small>Últimos 14 días desde la fecha elegida</small></div></div>
+        <button class="secondary" type="button" id="open-overview-date" aria-haspopup="dialog">{{ icon('calendar') }} <span id="overview-date-label">Elegir fecha</span></button>
+      </div>
+        <div class="overview-filters">
+          <label>Métrica
+            <select id="overview-metric">
+              <option value="participacion" selected>Participación</option>
+              <option value="copas">Evento de copas</option>
+              <option value="rio">Batallas del río</option>
+              <option value="donaciones-dia">Donaciones</option>
+              <option value="mazos-dia">Mazos de guerra</option>
+              <option value="jugadores-dia">Jugadores activos</option>
+            </select>
+          </label>
+        </div>
+      <p id="overview-status" class="muted" role="status">Cargando actividad del clan…</p>
+      <div class="overview-charts" id="overview-charts" hidden>
+        <article class="panel overview-chart" aria-labelledby="trend-title">
+          <h3 id="trend-title" class="sr-only">Actividad de los últimos 14 días</h3>
+          <p class="chart-total"><strong id="trend-total"></strong> <span id="trend-unit"></span></p>
+          <div class="trend-plot">
+            <svg id="trend-line" class="trend-line" viewBox="0 0 1000 160" preserveAspectRatio="none" aria-hidden="true">
+              <path class="trend-grid" d="M0 20H1000 M0 58H1000 M0 96H1000 M0 134H1000"/>
+              <polygon id="trend-area" class="trend-area"/>
+              <polyline id="trend-series" class="trend-series"/>
+            </svg>
+            <div id="trend-days" class="trend-days" role="group" aria-label="Actividad por fecha"></div>
+          </div>
+          <p id="trend-detail" class="chart-detail" aria-live="polite"></p>
+          <a class="button secondary" id="trend-detail-link" href="{{ url_for('clan_activity', clan=clan.tag) }}">Ver jugadores de ese día</a>
+        </article>
+      </div>
+      </section>
+      <div class="release-stack">
+        {% if clan.permissions.missions %}
+        <section class="panel work-panel">
+          <div class="arena-panel-heading"><span class="arena-stat-icon peach">{{ icon('flag') }}</span><div><h2>Misión del día</h2><small>{{ 'Abierta' if active_mission else 'Sin misión abierta' }}</small></div></div>
+          {% if active_mission %}<p><strong>{{ mission_title }}</strong> · {{ active_mission.completed }} / {{ active_mission.goal }} jugadores</p>
+          <progress max="{{ active_mission.goal }}" value="{{ active_mission.completed }}" aria-label="Avance de la misión"></progress>
+          {% endif %}
+          <a href="{{ url_for('clan_missions', clan=clan.tag) }}">Ver misión</a>
+        </section>
+        {% endif %}
+        <section class="panel work-panel" {% if not clan.permissions.rankings %}hidden{% endif %}>
+          <div class="section-top">
+            <div class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('trophy') }}</span><div><h2 id="home-ranking-title">Participación</h2><small id="home-ranking-period">Esta semana</small></div></div>
+            <button class="secondary ranking-options-toggle" type="button" id="home-ranking-toggle" aria-controls="home-ranking-options" aria-expanded="false" aria-label="Personalizar ranking de inicio" title="Personalizar ranking de inicio">{{ icon('settings') }}</button>
+          </div>
+          <label id="home-ranking-options" hidden>Ranking de inicio<select id="home-ranking">
+          {% for key in ['participacion-semanal','participacion-mensual','copas-semanal','copas-mensual','rio-semanal','rio-mensual','donaciones-semanal','donaciones-mensual','donaciones'] %}
+            <option value="{{ key }}">{{ metrics[key][0] }}</option>
+          {% endfor %}</select></label>
+          <ol id="home-standings" role="list"></ol>
+          <p class="muted" id="home-ranking-status" role="status"></p>
+          <a id="home-ranking-link" href="#rankings">Ver ranking completo</a>
+        </section>
+      </div></div>
+<section class="panel work-panel" aria-labelledby="history-title">
+  <div class="section-top">
+    <div>
+      <h2 id="history-title">Historial del clan</h2>
+      <p class="muted">El bot conserva hasta 12 meses de estadísticas. La fecha de corte avanza todos los días.</p>
+    </div>
+    {% if history_download %}
+    <form method="post" action="{{ url_for('clan_history', clan=clan.tag) }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="secondary" type="submit">Descargar historial SQLite</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if history_expiring %}
+  <p class="notice">{{ 'Te recomendamos descargar el historial del clan.' if history_download else 'Pedile al líder que descargue el historial del clan.' }}
+    Hay registros que se eliminarán en los próximos {{ notice_days }} días.</p>
+  {% endif %}
+</section>
+    </section>
+  <div id="rankings" hidden>
+    <header class="arena-page-heading"><h1>Rankings</h1><p>Compará el rendimiento de los jugadores del clan.</p></header>
+    <section class="panel work-panel ranking-panel" data-metric="{{ selected }}" data-metrics='{{ metrics | tojson }}'>
+      <header class="ranking-header">
+        <div class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('trophy') }}</span><h2 id="ranking-title">{{ metrics[selected][0] }}</h2></div>
+        <div class="actions">{% if clan.permissions.points %}<a class="button secondary" href="{{ url_for('clan_points', clan=clan.tag) }}">Configurar puntos</a>{% endif %}<a class="button secondary" id="csv" href="{{ url_for('export', clan=clan.tag) }}">Exportar ranking</a>
+        <a class="button secondary" id="history" href="{{ url_for('export', clan=clan.tag, history=1) }}">CSV de 12 meses</a></div>
+      </header>
+      <div class="ranking-controls">
+        <div class="actions" role="group" aria-label="Tipo de ranking">
+          <button type="button" class="secondary" data-ranking-family="participacion">Participación</button>
+          <button type="button" class="secondary" data-ranking-family="copas">Evento de copas</button>
+          <button type="button" class="secondary" data-ranking-family="rio">Río</button>
+          <button type="button" class="secondary" data-ranking-family="donaciones">Donaciones</button>
+        </div>
+        <div class="actions ranking-period" role="group" aria-label="Período del ranking">
+          <button type="button" class="secondary" data-ranking-period="semanal">Semana</button>
+          <button type="button" class="secondary" data-ranking-period="mensual">Mes</button>
+        </div>
+        <label>Fecha de corte<input type="date" id="date-filter" min="{{ oldest }}" max="{{ today }}" value="{{ today }}"></label>
+      </div>
+      <div class="actions ranking-classics" role="group" aria-label="Clasificaciones clásicas">
+        <button type="button" class="secondary" data-ranking-classic="copas">Copas clásicas</button>
+        <button type="button" class="secondary" data-ranking-classic="rio">Fama de guerra</button>
+        <button type="button" class="secondary" data-ranking-classic="mazos">Mazos de guerra</button>
+        <button type="button" class="secondary" data-ranking-classic="donaciones">Donaciones clásicas</button>
+      </div>
+      <p class="muted" id="ranking-note" role="status">Cargando clasificación…</p>
+      <section class="ranking-visual" id="ranking-visual" aria-labelledby="chart-title" hidden>
+        <h3 id="chart-title">Podio</h3>
+        <ol id="ranking-podium" class="ranking-podium" aria-label="Podio"></ol>
+        <h3 class="bar-title">Comparación del top 10</h3>
+        <ol id="ranking-bars" class="ranking-bars" aria-label="Comparación del top 10"></ol>
+      </section>
+      <div class="table-wrap" role="region" aria-labelledby="ranking-title" tabindex="0"><table class="ranking-table" aria-labelledby="ranking-title"><thead><tr><th>Puesto</th><th>Jugador</th><th class="num">Puntaje</th><th data-activity hidden scope="col" title="Cartas donadas / puntos de participación obtenidos por donarlas.">Donaciones / puntos</th><th data-activity hidden scope="col" title="Batallas del río registradas / puntos de participación obtenidos por jugarlas.">Batallas / puntos</th><th data-activity hidden scope="col" title="Mazos usados en guerra / puntos de participación obtenidos por usarlos.">Mazos / puntos</th><th data-activity hidden scope="col" title="Días sin mazos usados ni batallas registradas / total de días de guerra registrados para el jugador.">Días de guerra sin mazos</th><th data-activity hidden>Puntos de misiones</th><th>Mazos</th></tr></thead><tbody id="ranking-rows"></tbody></table></div>
+      <p class="muted table-empty" id="ranking-empty" hidden>Todavía no hay datos para este ranking y este corte.</p>
+    </section>
+  </div>
+  <section id="guerra" hidden>
+    <header class="arena-page-heading"><h1>Guerra del río</h1><p>Resultados y participación del clan durante la jornada.</p></header>
+    <div class="arena-two-panels">
+      <section class="panel work-panel">
+        <header class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('swords') }}</span><div><h2>Clasificación de la guerra</h2><small>Fama acumulada</small></div></header>
+        {% if standings %}
+        <ol class="war-standing-list">{% for rival in standings %}<li><div><strong>{{ rival.name }}</strong><span>{{ rival.fame }} de fama</span></div></li>{% endfor %}</ol>
+        {% else %}<p class="muted">La clasificación aparecerá después de sincronizar la carrera.</p>{% endif %}
+      </section>
+      <section class="panel work-panel">
+        <header class="arena-panel-heading"><span class="arena-stat-icon mint">{{ icon('users') }}</span><div><h2>Actividad del clan</h2><small>Jornada actual</small></div></header>
+        <dl class="arena-facts"><div><dt>Jugadores que participaron</dt><dd>{{ war[0] }}</dd></div><div><dt>Mazos usados hoy</dt><dd>{{ war[1] }}</dd></div><div><dt>Fama acumulada por el plantel</dt><dd>{{ war[2] }}</dd></div></dl>
+        <div class="actions river-actions">{% if clan.permissions.rankings %}<a class="button secondary" id="war-ranking-link" href="#rankings">Consultar ranking del río</a>{% endif %}{% if clan.permissions.activity %}<a class="button secondary" href="{{ url_for('clan_activity', clan=clan.tag) }}">Ver actividad por jugador</a>{% endif %}</div>
+      </section>
+    </div>
+  </section>
+  </div>
+  <dialog id="overview-date-dialog" class="arena-dialog">
+    <form class="form" method="dialog">
+      <header class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('calendar') }}</span><div><h2>Seleccionar fecha</h2><small>Elegí el día para consultar su actividad.</small></div></header>
+      <div class="calendar-month-toolbar">
+        <strong id="overview-calendar-month" aria-live="polite"></strong>
+        <div>
+          <button type="button" class="secondary" id="overview-calendar-prev" aria-label="Mes anterior">‹</button>
+          <button type="button" class="secondary" id="overview-calendar-next" aria-label="Mes siguiente">›</button>
+        </div>
+      </div>
+      <div class="overview-calendar" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
+      <div class="overview-calendar" id="overview-calendar-days" role="group" aria-label="Días del mes"></div>
+      <label>Fecha<input type="date" id="overview-date" min="{{ oldest }}" max="{{ today }}" value="{{ today }}" required></label>
+      <div class="actions"><button value="apply">Aplicar</button><button type="submit" value="cancel" formnovalidate class="secondary">Cerrar</button></div>
+    </form>
+  </dialog>
+  <dialog id="deck-dialog" class="arena-dialog" aria-labelledby="deck-title">
+    <div class="section-top"><h2 id="deck-title"></h2><button type="button" class="secondary" id="deck-close" autofocus>Cerrar</button></div>
+    <div class="actions" id="deck-picker" role="group" aria-label="Mazos disponibles"></div>
+    <p class="muted" id="deck-uses"></p>
+    <ul class="arena-deck-list" id="deck-cards"></ul>
+  </dialog>
+  <dialog id="score-dialog" class="arena-dialog" aria-labelledby="score-title">
+    <form method="dialog">
+      <div class="section-top"><h2 id="score-title">Desglose de puntos</h2><button class="secondary" autofocus>Cerrar</button></div>
+      <dl class="arena-facts" id="score-facts"></dl>
+    </form>
+  </dialog>
+  <noscript><p class="notice">Activá JavaScript para consultar los gráficos y rankings.</p></noscript>
+</div>
+{% endblock %}

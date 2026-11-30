@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block section_label %}Superadmin{% endblock %}
+{% block title %}Configuración · ClashBot{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('index') }}">← Lobby</a>
+<section class="hero"><div><h1>Configuración</h1><p>Configuración de la aplicación, clanes y accesos.</p></div></section>
+<div class="actions">
+  <a class="button secondary" href="{{ url_for('admin_ai') }}">Consumo y límites de IA</a>
+  <a class="button secondary" href="{{ url_for('admin_cards') }}">Nombres de cartas</a>
+</div>
+<section class="panel work-panel" aria-labelledby="database-backup">
+  <div class="section-top">
+    <div>
+      <h2 id="database-backup">Respaldo completo del sistema</h2>
+      <p class="muted">Incluye todos los clanes, cuentas, configuración e identificadores de WhatsApp protegidos por hash. Guardalo en un lugar privado.</p>
+    </div>
+    <form method="post" action="{{ url_for('admin_backup') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="secondary" type="submit">Descargar base de datos completa</button>
+    </form>
+  </div>
+</section>
+<div class="admin-grid">
+  <section class="panel work-panel">
+    <h2>Credenciales y sincronización</h2>
+    <form class="form" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="settings">
+      {% for key,label in fields.items() %}
+      <div><label>{{ label }}
+      <input name="{{ key }}" value="{{ (cfg.get(key) or ('3' if key == 'royale_rate' else '')) if key not in secret_fields else '' }}"
+          type="{{ 'password' if key in secret_fields else 'text' }}" placeholder="{{ 'Guardada' if key in secret_fields and cfg.get(key) else '' }}"
+          {% if key in secret_fields %}autocomplete="new-password"{% endif %}></label>
+      {% if key in secret_fields and cfg.get(key) %}<label class="check"><input type="checkbox" name="clear_{{ key }}" value="1"> Quitar credencial guardada</label>{% endif %}</div>
+      {% endfor %}
+      <button>Guardar configuración</button>
+    </form>
+    <section class="admin-subsection" aria-labelledby="backup-keys">
+      <h3 id="backup-keys">Claves de respaldo de Clash Royale</h3>
+      <p class="muted">El bot las usa si Supercell rechaza la clave principal. Todas comparten el límite de consultas.</p>
+      <form class="form" method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="add-royale-key">
+        <label>API key de respaldo<input name="extra_key" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>
+        <button class="secondary">Agregar clave</button>
+      </form>
+      {% if spare_keys %}
+      <ul class="entries">
+        {% for digest, suffix in spare_keys %}
+        <li><span>Clave {{ loop.index }} · <code>••••{{ suffix }}</code></span>
+          <form method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="action" value="remove-royale-key">
+            <input type="hidden" name="digest" value="{{ digest }}">
+            <button class="quiet" aria-label="Quitar clave {{ loop.index }}">Quitar</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    {% if cfg.get('public_url') and cfg.get('discord_app') %}
+    <p class="muted">Para el login con Discord, registrá esta redirección en OAuth2 del Developer Portal: <code>{{ cfg.public_url }}/auth/discord/callback</code></p>
+    {% endif %}
+    <h3>Invitaciones y comandos</h3>
+    <p class="muted">El ID de aplicación activa la invitación de Discord. Telegram verifica el token para habilitar su enlace.</p>
+    <p class="muted">Para recibir comandos por conexión directa, dejá vacío <strong>Interactions Endpoint URL</strong> en Discord Developer Portal.</p>
+    {% if cfg.get('public_url') %}<p class="muted">URL para entrega HTTP de Discord <code>{{ cfg.public_url }}/integraciones/discord</code></p>{% endif %}
+    <div class="actions">
+    {% for platform, label in [('discord','Registrar comandos de Discord'),('telegram-invite','Habilitar invitación de Telegram'),('telegram','Configurar webhook de Telegram')] %}
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ platform }}"><button class="secondary">{{ label }}</button></form>
+    {% endfor %}</div>
+  </section>
+  <div class="stack">
+    <section class="panel work-panel" id="turnstile">
+      <h2>Cloudflare Turnstile</h2>
+      <p class="muted">Protegé el acceso contra registros e intentos automatizados. Si activás alguna opción, también se verifica el acceso con Discord.</p>
+      {% if turnstile_disabled %}<p class="notice" role="status">Turnstile está pausado por la configuración del servidor.</p>{% endif %}
+      <form class="form" method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="turnstile">
+        <label>Dominio autorizado<input name="turnstile_hostname" value="{{ cfg.get('turnstile_hostname', '') }}"
+                                        placeholder="clashbot.ejemplo.com" maxlength="253" autocomplete="off"></label>
+        <label>Clave pública (Site Key)<input name="turnstile_site_key" value="{{ cfg.get('turnstile_site_key', '') }}"
+                                             maxlength="128" autocomplete="off"></label>
+        <div>
+          <label>Clave secreta (Secret Key)<input type="password" name="turnstile_secret" maxlength="128"
+                   placeholder="{{ 'Guardada' if cfg.get('turnstile_secret') else '' }}" autocomplete="new-password"></label>
+          {% if cfg.get('turnstile_secret') %}<label class="check"><input type="checkbox" name="clear_turnstile_secret" value="1"> Quitar clave secreta guardada</label>{% endif %}
+        </div>
+        <label class="check"><input type="checkbox" name="turnstile_login" value="1"
+               {% if cfg.get('turnstile_login') == '1' %}checked{% endif %}> Proteger inicio de sesión con contraseña</label>
+        <label class="check"><input type="checkbox" name="turnstile_register" value="1"
+               {% if cfg.get('turnstile_register') == '1' %}checked{% endif %}> Proteger creación de cuentas con contraseña</label>
+        <button>Guardar Turnstile</button>
+      </form>
+    </section>
+    <section class="panel work-panel" id="clanes"><h2>Clanes</h2>
+      <form class="form" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+      <label>Tag del clan<input name="clan" placeholder="#TAGDELCLAN" required></label><button>Agregar clan</button></form>
+      {% if clans %}<ul class="entries">{% for clan in clans %}<li><a href="{{ url_for('dashboard', clan=clan.tag) }}">{{ clan.name }}</a><span class="muted">{{ clan.tag }}{% if not clan.updated %} · Sin sincronizar{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+    </section>
+    <section class="panel work-panel" id="roles"><h2>Accesos al panel</h2>
+      <form class="form" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Clan<select name="clan">{% for clan in clans %}<option value="{{ clan.tag }}" {{ 'selected' if request.args.get('clan') == clan.tag }}>{{ clan.name }}</option>{% endfor %}</select></label>
+      <label>Usuario<input name="login" value="{{ request.args.get('usuario','') }}" required autocomplete="off"></label>
+      <label>Rol<select name="role"><option value="lider">Líder</option><option value="sublider">Co‑líder</option></select></label>
+      <label>Contraseña inicial o nueva<input name="password" type="password" autocomplete="new-password" minlength="12"></label>
+      <div class="actions"><button name="action" value="grant">Asignar o cambiar rol</button><button class="secondary" name="action" value="revoke">Revocar</button><button class="secondary" name="action" value="reset">Cambiar contraseña</button></div>
+      </form>
+      {% if accounts %}<ul class="entries">{% for row in accounts %}
+        <li><a href="{{ url_for('admin_panel', usuario=row.login, clan=row.clan, _anchor='roles') }}">{{ row.login }}</a><span class="muted">{{ row.clan }} · {{ 'Líder' if row.role == 'lider' else 'Co‑líder' }}</span></li>
+      {% endfor %}</ul>{% endif %}
+    </section>
+  </div>
+</div>
+<section class="panel work-panel" id="identidad">
+  <h2>Revisión de identidad</h2>
+  <p class="muted">Suspendé el acceso mientras verificás al titular. Desvincular el tag permite que su titular lo registre y quita los roles de la cuenta suspendida.</p>
+  <form method="post" class="form" action="{{ url_for('access_incident') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Clan<select name="clan" required>{% for clan in clans %}<option value="{{ clan.tag }}" {{ 'selected' if request.args.get('clan') == clan.tag }}>{{ clan.name }}</option>{% endfor %}</select></label>
+    <label>Usuario<input name="login" value="{{ request.args.get('usuario','') }}" maxlength="40" required></label>
+    <div class="actions"><button name="action" value="suspend">Suspender acceso</button>
+      <button name="action" value="restore" class="secondary">Rehabilitar acceso</button>
+      <button name="action" value="release" class="secondary">Desvincular tag y suspender</button></div>
+  </form>
+</section>
+<section class="panel work-panel"><h2>Últimas acciones</h2>
+  <div class="table-wrap"><table><thead><tr><th>Usuario o canal</th><th>Clan</th><th>Acción</th></tr></thead><tbody>
+  {% for item in audit_rows %}<tr><td>{{ item.actor }}</td><td>{{ item.clan or '—' }}</td><td>{{ item.action }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block section_label %}Lobby{% endblock %}
+{% from "arena_icons.html" import icon %}
+{% from "invites.html" import actions with context %}
+{% block title %}Lobby · ClashBot{% endblock %}
+{% block body_class %}lobby-page{% endblock %}
+{% macro guide_item(title, description, url=None) %}
+<div>
+  <dt>{% if url %}<a href="{{ url }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</dt>
+  <dd>{{ description }}</dd>
+</div>
+{% endmacro %}
+{% macro heading(symbol, title, tone='') %}
+<header class="arena-panel-heading"><span class="arena-stat-icon {{ tone }}">{{ icon(symbol) }}</span><h3>{{ title }}</h3></header>
+{% endmacro %}
+{% block content %}
+{% set key = g.active_clan.tag if g.active_clan else none %}
+{% set perms = g.clan_permissions %}
+{% set manager = key and (g.user.super or g.clan_role == 'lider') %}
+<section class="lobby-cover">
+  <img class="cover-photo" src="{{ url_for('static', filename='images/arena.webp') }}" alt="" fetchpriority="high">
+  <div class="lobby-heading"><h1>Lobby</h1><p>Guía del panel y últimas actualizaciones.</p></div>
+</section>
+<section class="lobby-guide-section" aria-labelledby="guia">
+  <div class="lobby-section-heading"><h2 id="guia">Qué podés hacer</h2></div>
+  <div class="lobby-guide">
+    <article class="panel lobby-guide-card">
+      {{ heading('trend', 'Actividad y rankings') }}
+      <dl>
+        {{ guide_item('Resumen', 'Consultá los datos del clan y la gráfica de 14 días. Elegí fecha, métrica y el ranking que querés ver en el inicio.') }}
+        {{ guide_item('Actividad por jugador', 'Buscá por fecha, nombre o tag. Filtrá por estado o por un mínimo de puntos, donaciones, batallas o mazos. Abrí la ficha del jugador para más detalle.', url_for('clan_activity', clan=key) if key and perms.activity) }}
+        {{ guide_item('Rankings y mazos', 'Compará participación, eventos de copas, río y donaciones. Revisá el desglose de puntos y los mazos de cada integrante con sus cartas ilustradas.', url_for('dashboard', clan=key, _anchor='rankings') if key and perms.rankings) }}
+        {{ guide_item('Torneos', 'Seguí torneos de jugadores por tag. Compartí la tabla pública o consultá el seguimiento del clan con !torneo en WhatsApp y /torneo en Telegram.', url_for('clan_tournaments', clan=key) if key) }}
+        {{ guide_item('Guerra del río', 'Consultá la clasificación, la fama acumulada y cuántos integrantes participaron.', url_for('dashboard', clan=key, _anchor='guerra') if key) }}
+      </dl>
+    </article>
+    <article class="panel lobby-guide-card">
+      {{ heading('flag', 'Misiones y avisos', 'peach') }}
+      <dl>
+        {{ guide_item('Misión del día', 'Misiones diarias con meta, avance y quién cumplió. El líder configura el desafío o lo indica para una fecha. Un co‑líder autorizado puede ejecutarlo desde las 08:00 de Uruguay.', url_for('clan_missions', clan=key) if key and (perms.missions or perms.launch)) }}
+        {{ guide_item('Publicaciones e inactividad', 'Programá el podio y elegí dónde avisar por inactividad. En WhatsApp se menciona al jugador vinculado que está en el grupo y se usa su nombre en los demás casos.', url_for('clan_reports', clan=key) if key and perms.alerts) }}
+        {{ guide_item('Premios', 'Elegí el ranking, los puestos, el puntaje mínimo y los destinos. Podés personalizar el mensaje y revisar cómo queda antes de publicarlo.', url_for('clan_rewards', clan=key) if key and perms.alerts) }}
+      </dl>
+    </article>
+    <article class="panel lobby-guide-card">
+      {{ heading('settings', 'Configuración del clan', 'mint') }}
+      <dl>
+        {{ guide_item('Permisos', 'El líder designa co‑líderes y ajusta los permisos generales del clan o los de un jugador en particular.', url_for('clan_permissions', clan=key) if manager) }}
+        {{ guide_item('Puntos de participación', 'El líder o un co‑líder autorizado puede cambiar cuánto puntúa cada concepto o desactivarlo. Cada mazo de guerra usado suma por separado.', url_for('clan_points', clan=key) if key and perms.points) }}
+        {{ guide_item('Registro del clan', 'Revisá las acciones de gestión del clan. Podés buscar por fecha, usuario o rol.', url_for('clan_audit', clan=key) if key and perms.audit) }}
+      </dl>
+    </article>
+    <article class="panel lobby-guide-card">
+      {{ heading('link', 'Canales y mensajes', 'blue') }}
+      <dl>
+        {{ guide_item('Discord', 'Configurá destinos para rankings y misiones. Con /mazos podés elegir a cualquier jugador y ver las cartas de sus mazos.', url_for('channels', clan=key, _anchor='discord') if manager) }}
+        {{ guide_item('WhatsApp y Telegram', 'Vinculá los grupos del clan. En WhatsApp, el podio muestra el mazo principal de los tres primeros con los nombres de las cartas y su enlace.', url_for('channels', clan=key, _anchor='whatsapp') if manager) }}
+      </dl>
+      <details class="lobby-invites"><summary>Invitaciones de bots</summary>{{ actions(invites, compact=true) }}</details>
+    </article>
+    <article class="panel lobby-guide-card">
+      {{ heading('user', 'Cuenta') }}
+      <dl>
+        {{ guide_item('Inscripción web', 'Registrate con usuario y contraseña o Discord. Ingresá los tags del clan y de tu jugador. Una vez verificada la pertenencia, el clan queda asociado a tu cuenta.') }}
+        {{ guide_item('Mi cuenta y migración', 'Si cambiás de clan, verificá el nuevo tag desde Mi cuenta. La cuenta se vincula a un clan a la vez.', url_for('account', _anchor='migracion')) }}
+      </dl>
+    </article>
+  </div>
+</section>
+<details class="panel work-panel lobby-changes">
+  <summary>
+    <span class="arena-stat-icon">{{ icon('list') }}</span>
+    <span><strong>Historial de actualizaciones</strong><small>Últimas novedades del panel</small></span>
+    <span class="lobby-change-chevron">{{ icon('chevron') }}</span>
+  </summary>
+  <ol class="lobby-timeline">
+    {% for title, changes in release_history %}
+    <li><h3>{{ title }}</h3><ul>{% for change in changes %}<li>{{ change }}</li>{% endfor %}</ul></li>
+    {% endfor %}
+  </ol>
+</details>
+{% endblock %}

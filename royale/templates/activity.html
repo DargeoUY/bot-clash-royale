@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "arena_icons.html" import icon %}
+{% block body_class %}arena-activity{% endblock %}
+{% block section_label %}Actividad{% endblock %}
+{% block title %}Actividad · {{ clan.name }}{% endblock %}
+{% block content %}
+<section class="hero"><div><h1>Actividad de jugadores</h1><p>{{ clan.name }} · Elegí la fecha y filtrá la actividad registrada.</p></div></section>
+<section class="stats" aria-label="Totales del día elegido">
+  {% for key,label,symbol in [('active','Jugadores activos','users'), ('donations','Donaciones','shield'), ('decks','Mazos de guerra','cards'), ('score','Puntos de participación','trophy')] %}
+  <article class="panel stat"><span class="arena-stat-icon">{{ icon(symbol) }}</span><span>{{ label }}</span><strong>{{ totals[key] }}</strong></article>
+  {% endfor %}
+</section>
+<section class="panel work-panel">
+  <header class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('users') }}</span><div><h2>Actividad registrada</h2><small>Elegí una fecha y filtrá el detalle por jugador.</small></div></header>
+  <form class="filters activity-filters" method="get">
+    <label>Fecha<input name="fecha" type="date" min="{{ earliest }}" max="{{ today }}" value="{{ day }}" required></label>
+    <label>Nombre o tag<input name="jugador" type="search" maxlength="80" value="{{ keyword }}"></label>
+    <label>Estado<select name="estado">{% for key,label in [('', 'Todos'), ('active','Con actividad'), ('idle','Sin actividad'), ('mission','Cumplió la misión'), ('war','Guerra sin mazos')] %}<option value="{{ key }}" {{ 'selected' if key == state }}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Métrica<select name="metrica">{% for key,label in labels.items() %}<option value="{{ key }}" {{ 'selected' if key == metric }}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Mínimo<input name="minimo" type="number" min="0" max="10000000" value="{{ minimum }}"></label>
+    <div class="actions activity-filter-actions"><button>Filtrar</button><a class="button secondary" href="{{ url_for('clan_activity', clan=clan.tag, fecha=day) }}">Restablecer filtros</a></div>
+  </form>
+  {% if rows %}
+  <div class="table-wrap"><table><thead><tr>{% for label,help in [
+      ('Jugador','Nombre y tag del jugador. Abrí su fila para ver más detalles.'),
+      ('Donaciones','Cartas donadas que quedaron registradas para la fecha elegida.'),
+      ('Batallas','Batallas del río registradas en la fecha elegida.'),
+      ('Mazos de guerra','Mazos usados en la guerra en la fecha elegida.'),
+      ('Misión','Puntos de misión obtenidos en la fecha elegida.'),
+      ('Guerra sin mazos','Sí: se observó un día de guerra y el jugador tiene cero mazos usados y cero batallas registradas. Sin datos: el bot no observó la guerra ese día.'),
+      ('Estado','Indica si se registró actividad computada para el jugador ese día.'),
+      ('Puntos','Puntaje de participación calculado con las reglas del clan para esa fecha.')
+    ] %}<th scope="col"><span class="column-help" tabindex="0" aria-describedby="activity-help-{{ loop.index }}">{{ label }}<span class="column-tooltip" id="activity-help-{{ loop.index }}" role="tooltip">{{ help }}</span></span></th>{% endfor %}</tr></thead>
+    <tbody>{% for item in rows %}
+      <tr><td><details><summary>{{ item.name }} · {{ item.tag }}</summary>
+        <p>{{ 'Con actividad' if item.active else 'Sin actividad registrada' }}.</p>
+        {% if item.details %}<p>Ficha actual: {{ item.details.trophies }} copas · {{ item.details.week_minutes }} min estimados esta semana · {{ item.details.month_minutes }} min estimados este mes.</p>{% endif %}
+      </details></td><td>{{ item.donations }}</td><td>{{ item.river }}</td><td>{{ item.decks }}</td><td>{{ item.mission_points }} pts</td><td>{{ ('Sí' if not item.decks and not item.river else 'No') if item.war_observed else 'Sin datos' }}</td><td>{{ 'Con actividad' if item.active else 'Sin actividad' }}</td><td>{{ item.score }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No hay actividad registrada para esta búsqueda.</p>{% endif %}
+</section>
+{% endblock %}

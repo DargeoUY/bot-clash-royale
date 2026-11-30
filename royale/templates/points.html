@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block section_label %}Puntos de participación{% endblock %}
+{% block title %}Puntos de participación · {{ clan.name }}{% endblock %}
+{% block content %}
+<section class="hero"><div><h1>Puntos de participación</h1><p>{{ clan.name }} · Los cambios empiezan a regir hoy, hora de Uruguay.</p></div></section>
+<section class="panel work-panel narrow">
+<form class="form" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for key,label in labels.items() %}
+  <fieldset><legend>{{ label }}</legend>
+    <label class="check"><input type="checkbox" name="{{ key }}_enabled" {{ 'checked' if config[key] }}> Activar concepto</label>
+    <label>Puntos<input type="number" name="{{ key }}" min="0" max="100" value="{{ config[key] }}" required></label>
+  </fieldset>
+  {% endfor %}
+  <label>Tope diario de cartas donadas que puntúan<input type="number" name="cap" min="1" max="500" value="{{ config.cap }}" required></label>
+  <button>Guardar puntos</button>
+</form>
+</section>
+{% endblock %}

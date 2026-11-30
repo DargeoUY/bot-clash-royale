@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% from "arena_icons.html" import icon %}
+{% block section_label %}Configuración{% endblock %}
+{% block title %}Canales · {{ clan.name }}{% endblock %}
+{% macro action(platform, action, label, style='') %}
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="{{ platform }}">
+<input type="hidden" name="action" value="{{ action }}"><button class="{{ style }}">{{ label }}</button></form>
+{% endmacro %}
+{% block content %}
+<section class="hero"><div><h1>Configuración</h1><p>Administrá los permisos de tu clan y los destinos de sus mensajes.</p></div></section>
+<nav class="arena-tabs" aria-label="Configuración del clan">
+  <a href="{{ url_for('clan_permissions', clan=clan.tag) }}">Permisos del clan</a>
+  <a href="{{ url_for('channels', clan=clan.tag) }}" aria-current="page">Canales y mensajes</a>
+</nav>
+<div class="actions">
+  <a class="button secondary" href="{{ url_for('clan_points', clan=clan.tag) }}">Puntos de participación</a>
+  <a class="button secondary" href="{{ url_for('clan_rewards', clan=clan.tag) }}">Premios</a>
+</div>
+<div class="grid cards channel-cards">
+  <section class="panel integration" id="whatsapp">
+    <header><span class="arena-stat-icon mint">{{ icon('link') }}</span><div><h2>WhatsApp</h2><span class="muted">{{ 'Activado' if clan.wa_enabled else 'Sin vincular' }}</span></div></header>
+    <p class="notice">Usá un número nuevo y dedicado para el bot. La conexión con WhatsApp utiliza una integración no oficial.</p>
+    {% if wa and clan.wa_enabled %}
+    <p>Escaneá el QR desde <strong>Dispositivos vinculados</strong> en tu teléfono. Luego elegí el grupo.</p>
+    <div id="wa" data-source="{{ url_for('whatsapp_status', clan=clan.tag) }}">
+      <p id="wa-status" class="muted" role="status">Esperando al puente…</p><img id="wa-qr" width="210" height="210" alt="QR para vincular WhatsApp" hidden>
+      <form id="wa-group" method="post" hidden>
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="whatsapp"><input type="hidden" name="action" value="group">
+        <label>Grupo<select name="group" required></select></label><button>Guardar grupo</button>
+      </form>
+    </div>
+    {{ action('whatsapp', 'disable', 'Cerrar sesión', 'secondary') }}
+    {% elif wa %}<p>Vinculá el número que usás para este clan.</p>{{ action('whatsapp', 'enable', 'Vincular por QR') }}
+    {% else %}<p>La integración todavía no está disponible.</p>{% endif %}
+  </section>
+  <section class="panel integration" id="discord">
+    <header><span class="arena-stat-icon ">{{ icon('discord') }}</span><div><h2>Discord</h2><span class="muted">{{ 'Vinculado' if clan.discord else 'Sin vincular' }}</span></div></header>
+    {% if invite %}
+    <p>Invitá al bot y ejecutá <code>/vincular</code> con el código de esta pantalla en tu servidor.</p>
+    <div class="actions"><a class="button" href="{{ invite }}" target="_blank" rel="noopener">Invitar a Discord</a>
+      {% if not clan.discord %}{{ action('discord', 'link', 'Generar código', 'secondary') }}{% endif %}</div>
+    {% if platform == 'discord' and code %}<p class="notice"><code>{{ code }}</code><br>Código de un uso. Vence en 15 minutos.</p>{% endif %}
+    {% if clan.discord %}<p>Ejecutá <code>/crear-servidor confirmar: Sí</code> para crear o actualizar la estructura. La estructura incluye un canal de ganadores y un canal privado de avisos de inactividad. Cada clasificación tiene su canal en las categorías de <strong>Copas</strong>, <strong>Guerra</strong> o <strong>Actividad</strong>, donde podés escribir <code>/ranking</code>. Para borrar los canales creados por el bot, usá <code>/eliminar-canales confirmar: Sí</code> desde un canal de texto creado a mano.</p>{{ action('discord', 'unlink', 'Desvincular', 'secondary') }}{% endif %}
+    {% else %}<p>La integración todavía no está disponible.</p>{% endif %}
+  </section>
+  <section class="panel integration" id="telegram">
+    <header><span class="arena-stat-icon blue">{{ icon('link') }}</span><div><h2>Telegram</h2><span class="muted">{{ 'Vinculado' if clan.telegram else 'Sin vincular' }}</span></div></header>
+    {% if tg_target %}
+    <p>Generá un enlace y elegí un grupo que administres.</p>
+    {% if platform == 'telegram' and code %}
+    <a class="button" href="{{ tg_target }}" target="_blank" rel="noopener">Agregar y vincular en Telegram</a>
+    <p class="notice"><code>/vincular {{ code }}</code><br>Usalo si Telegram agrega el bot pero el grupo sigue sin vincular.</p>
+    {% elif not clan.telegram %}{{ action('telegram', 'link', 'Generar enlace de invitación') }}
+    {% else %}{{ action('telegram', 'unlink', 'Desvincular', 'secondary') }}{% endif %}
+    {% else %}<p>La integración todavía no está disponible.</p>{% endif %}
+  </section>
+</div>
+<div class="arena-two-panels channel-previews">
+  <section class="panel work-panel">
+    <header class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('link') }}</span><div><h2>Destinos en Discord</h2><small>{{ clan.name }}</small></div></header>
+    <dl class="arena-facts">
+      <div><dt>Podio e inactividad</dt><dd><a href="{{ url_for('clan_reports', clan=clan.tag) }}">Configurar avisos</a></dd></div>
+      <div><dt>Apertura y avances</dt><dd><a href="{{ url_for('clan_missions', clan=clan.tag, _anchor='configurar-mision') }}">Configurar misiones</a></dd></div>
+      <div><dt>Acciones del clan</dt><dd><a href="{{ url_for('clan_audit', clan=clan.tag) }}">Ver registro del clan</a></dd></div>
+    </dl>
+  </section>
+  <section class="panel work-panel discord-card" id="discord-vista">
+    <header class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('discord') }}</span><div><h2>Vista previa en Discord</h2><small>{{ clan.name }}</small></div></header>
+    <nav class="arena-tabs discord-preview-tabs" aria-label="Vistas de Discord">
+      {% for key,label in discord_modes.items() %}<a href="{{ url_for('channels', clan=clan.tag, discord_vista=key, discord_ranking=discord_metric, wa_ranking=wa_metric, _anchor='discord-vista') }}" {{ 'aria-current=page' if discord_mode == key }}>{{ label }}</a>{% endfor %}
+    </nav>
+    {% if discord_mode == 'ranking' %}
+    <form class="form report-field-grid" method="get" action="{{ url_for('channels', clan=clan.tag, _anchor='discord-vista') }}">
+      <input type="hidden" name="wa_ranking" value="{{ wa_metric }}">
+      <label>Publicación<select name="discord_ranking">{% for value,label in preview_metrics.items() %}<option value="{{ value }}" {{ 'selected' if discord_metric == value }}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Jugador<select name="discord_jugador">{% for item in roster %}<option value="{{ item.tag }}" {{ 'selected' if selected_player and selected_player.tag == item.tag }}>{{ item.name }} · {{ item.tag }}</option>{% else %}<option value="">Sin jugadores registrados</option>{% endfor %}</select></label>
+      <button class="secondary">Ver mazos</button>
+    </form>
+    {% endif %}
+    <div class="discord-message-preview">
+      <div class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('crown') }}</span><strong>ClashBot</strong><span class="pill">BOT</span></div>
+      {% if discord_mode == 'ranking' %}
+      {% if selected_player %}<p><strong>{{ selected_player.name }}</strong> · {{ preview_metrics[discord_metric] }} semanal</p>{% endif %}
+      {% for deck in discord_decks %}
+      <details class="lobby-invites" {{ 'open' if loop.first }}>
+        <summary>{{ 'Mazo principal' if loop.first else 'Mazo ' ~ loop.index }}</summary>
+        <ul class="arena-deck-list">
+          {% for card in deck.cards %}<li>{% if card.image %}<img src="{{ card.image }}" loading="lazy" alt="">{% endif %}<span>{{ card.name }}</span></li>{% endfor %}
+        </ul>
+      </details>
+      {% else %}<p class="muted">Todavía no hay mazos registrados para este jugador y período.</p>{% endfor %}
+      {% elif discord_example %}<p class="channel-message">{{ discord_example }}</p>
+      {% elif discord_mode == 'mission' %}<p class="muted">El aviso se publica cuando se abre la misión.</p>
+      {% else %}<p class="muted">Acá se muestra un ejemplo del último cambio que figura en el registro del clan.</p>{% endif %}
+    </div>
+  </section>
+</div>
+<section class="panel work-panel" id="whatsapp-vista">
+  <header class="arena-panel-heading"><span class="arena-stat-icon mint">{{ icon('users') }}</span><div><h2>Mazos en WhatsApp</h2><small>Vista del mensaje para el grupo del clan</small></div></header>
+  <form class="filters" method="get" action="{{ url_for('channels', clan=clan.tag, _anchor='whatsapp-vista') }}">
+    <input type="hidden" name="discord_vista" value="{{ discord_mode }}">
+    <input type="hidden" name="discord_ranking" value="{{ discord_metric }}">
+    {% if selected_player %}<input type="hidden" name="discord_jugador" value="{{ selected_player.tag }}">{% endif %}
+    <label>Ranking<select name="wa_ranking">{% for key in ['copas-semanal','rio-semanal'] %}<option value="{{ key }}" {{ 'selected' if wa_metric == key }}>{{ preview_metrics[key] }}</option>{% endfor %}</select></label>
+    <button class="secondary">Actualizar vista previa</button>
+  </form>
+  <div class="wa-message-preview">
+    <strong>{{ preview_metrics[wa_metric] }} · Podio semanal</strong>
+    {% if podium %}<ol>{% for item in podium %}<li>
+      <strong>{{ item.name }}</strong> · {{ item.score }}
+      {% if item.principal %}<p>{{ item.principal.cards | map(attribute='name') | join(', ') }}</p>{% endif %}
+      {% if item.copy_url %}<a href="{{ item.copy_url }}">Copiar mazo</a>{% elif not item.principal %}<p class="muted">Sin mazo registrado.</p>{% endif %}
+    </li>{% endfor %}</ol>{% else %}<p class="muted">Todavía no hay resultados para este período.</p>{% endif %}
+  </div>
+</section>
+  <section class="panel work-panel integration" id="sugerencias">
+    <header><div><h2>Sugerencias del clan</h2></div></header>
+    <p>Los jugadores registrados pueden dejar sugerencias. ClashBot las envía por WhatsApp al número que indiques.</p>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="platform" value="whatsapp">
+      <input type="hidden" name="action" value="suggestions">
+      <label for="suggestions-phone">Número de WhatsApp con código de país</label>
+      <input type="tel" id="suggestions-phone" name="suggestions_phone" maxlength="30"
+             value="{{ '+' ~ suggestion_phone if suggestion_phone else '' }}" placeholder="+59899123456">
+      <p class="muted">Dejá el número vacío para desactivar este destino. El bot de WhatsApp del clan debe estar vinculado.</p>
+      <button>Guardar número</button>
+    </form>
+  </section>
+{% if verified_players %}
+<section class="panel work-panel">
+  <h2>Jugadores registrados en Discord y Telegram</h2>
+  <ul class="entries">
+    {% for item in verified_players %}<li>
+      <span>{{ item.name or item.player }} <span class="player-tag">{{ item.player }}</span> · {{ 'Discord' if item.platform == 'discord' else 'Telegram' }}</span>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="{{ item.platform }}">
+        <input type="hidden" name="player" value="{{ item.player }}">
+        <button class="quiet" name="action" value="remove-player">Desvincular jugador</button>
+      </form>
+    </li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if wa %}
+<section class="panel work-panel" id="normativas">
+  <div class="section-top"><h2>Registro de WhatsApp</h2><span class="pill">{{ wa_players|length }} vinculados</span></div>
+  <p class="muted">El bot envía las normativas al completar el registro. Los jugadores también pueden consultarlas con <code>!normas</code> en el grupo vinculado.</p>
+  <p class="muted">Si un jugador cambia de número, el líder puede quitar el vínculo anterior para que complete el registro con su número nuevo.</p>
+  <form class="form rules-form" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="whatsapp">
+    <label>Normativas de la comunidad<textarea name="rules" maxlength="3000" rows="6" placeholder="Escribí las reglas de tu comunidad…">{{ rules }}</textarea></label>
+    <button name="action" value="rules">Guardar normativas</button>
+  </form>
+  {% if clan.wa_group %}
+  <form class="form rules-form" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="whatsapp">
+    <label>Enlace de invitación al grupo<input type="url" name="invite" maxlength="100"
+      placeholder="https://chat.whatsapp.com/…" value="{{ wa_invite }}"></label>
+    <p class="muted">Copialo desde la información del grupo de WhatsApp. El bot lo envía al final del registro y cuando un jugador registrado pide acceso.</p>
+    <button name="action" value="invite">Guardar enlace</button>
+  </form>
+  <form class="form rules-form" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="whatsapp">
+    <label><input type="checkbox" name="direct_add" value="1" {% if automatic_admission %}checked{% endif %}> Agregar directamente a jugadores registrados que soliciten ingresar</label>
+    <p class="muted">El número vinculado debe tener permiso para agregar miembros al grupo.</p>
+    <button name="action" value="admission">Guardar ingreso al grupo</button>
+  </form>
+  {% endif %}
+  {% if wa_players %}
+  <div class="table-wrap"><table><thead><tr><th>Jugador</th><th>Estado</th><th>Vínculo</th></tr></thead><tbody>
+    {% for item in wa_players %}<tr>
+      <td>{{ item.name or item.player }} <span class="player-tag">{{ item.player }}</span></td>
+      <td>{{ 'En el clan' if item.present else 'Fuera del clan' }}</td>
+      <td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="whatsapp">
+        <input type="hidden" name="player" value="{{ item.player }}"><button class="quiet" name="action" value="remove-player">Desvincular jugador</button></form></td>
+    </tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

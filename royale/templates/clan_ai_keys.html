@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block section_label %}IA del clan{% endblock %}
+{% block title %}Claves de IA · {{ clan.name }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('admin_ai', clan=clan.tag, _anchor='planes-clan') }}">← Consumo y límites de IA</a>
+<section class="hero"><div><h1>Claves de IA de {{ clan.name }}</h1>
+  <p>Cargá las claves exclusivas que quieras asignar a este clan. El proveedor y sus respaldos se eligen en el plan del clan.</p>
+</div></section>
+<section class="panel work-panel">
+  <h2>Claves asignadas al clan</h2>
+  {% if chain %}<p>Orden asignado</p><ol>
+  {% for entry in chain %}{% set parts = entry.split(':') %}
+    <li>{{ providers[parts[0]].label }} · {{ 'Clave del clan' if parts[1] == 'propia' else 'Clave general' }}</li>
+  {% endfor %}</ol>{% endif %}
+  <p>Las claves se guardan cifradas. Dejá vacío el campo para conservar una clave guardada.</p>
+  <form method="post" action="{{ url_for('clan_ai_keys', clan=clan.tag) }}" class="form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for name, provider in providers.items() %}
+    <label>Clave API de {{ provider.label }}
+      <input name="{{ name }}_key" type="password" maxlength="512" autocomplete="new-password" placeholder="{{ 'Guardada' if name in keys_saved else 'Pegar clave' }}">
+    </label>
+    {% if name in keys_saved %}<label class="check"><input type="checkbox" name="clear_{{ name }}_key" value="1"> Quitar clave de {{ provider.label }}</label>{% endif %}
+    {% endfor %}
+    <button>Guardar claves del clan</button>
+  </form>
+</section>
+{% endblock %}

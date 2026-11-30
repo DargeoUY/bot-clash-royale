@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block section_label %}IA{% endblock %}
+{% block title %}Consumo de IA · Configuración{% endblock %}
+{% macro money(micros) %}US$ {{ "%.6f"|format(micros / 1000000) }}{% endmacro %}
+{% macro route_select(field, label, selected_route='', own=true) %}
+<label>{{ label }}
+  <select name="{{ field }}">
+    <option value="">Sin asignar</option>
+    {% for name, provider in providers.items() %}
+      <option value="{{ name }}:general" {% if selected_route == name ~ ':general' %}selected{% endif %}>{{ provider.label }} · clave general</option>
+      {% if own %}<option value="{{ name }}:propia" {% if selected_route == name ~ ':propia' %}selected{% endif %}>{{ provider.label }} · clave del clan</option>{% endif %}
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+{% block content %}
+<a class="back" href="{{ url_for('admin_panel') }}">← Configuración</a>
+<section class="hero"><div><h1>Consumo y límites de IA</h1><p>Trámites en el chat con el bot de WhatsApp y consultas de Clash Royale en Telegram.</p></div></section>
+
+<section class="panel work-panel">
+  <h2>Proveedor de IA</h2>
+  {% if selected == 'off' %}
+  <p class="notice">Las consultas con IA están pausadas.</p>
+  {% elif selected in providers and not keys_saved[selected] %}
+  <p class="notice">Falta guardar la clave de {{ providers[selected].label }}, el proveedor activo.</p>
+  {% elif not clans|selectattr('enabled')|list %}
+  <p class="notice">Habilitá la IA en al menos un clan en la sección de acceso por clan.</p>
+  {% endif %}
+  <p>Para probarla en WhatsApp, escribí «¿Me puedo sumar al clan?» en el chat con el bot y revisá Últimas 30 consultas. Los rankings de WhatsApp se piden por comando en el grupo.</p>
+  <form class="form" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="settings">
+    <label>Proveedor activo
+      <select name="provider">
+        <option value="off" {% if selected == 'off' %}selected{% endif %}>Pausar consultas con IA</option>
+        {% for name, provider in providers.items() %}
+        <option value="{{ name }}" {% if selected == name %}selected{% endif %}>{{ provider.label }} · {{ provider.model }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {{ route_select('backup1', 'Primer respaldo general', backups[0], false) }}
+    {{ route_select('backup2', 'Segundo respaldo general', backups[1], false) }}
+    {% for name, provider in providers.items() %}
+    <div>
+      <label>Clave API de {{ provider.label }}
+        <input name="{{ name }}_key" type="password" autocomplete="new-password" maxlength="512" placeholder="{{ 'Guardada' if keys_saved[name] else 'Clave de plataforma' }}">
+      </label>
+      {% if keys_saved[name] %}<label class="check"><input type="checkbox" name="clear_{{ name }}_key" value="1"> Quitar clave de {{ provider.label }}</label>{% endif %}
+      {% if name != default_provider %}<label class="check"><input type="checkbox" name="{{ name }}_paid" value="1" {% if paid[name] %}checked{% endif %}> Mi cuenta de {{ provider.label }} tiene facturación activa</label>{% endif %}
+    </div>
+    {% endfor %}
+    <label>Presupuesto mensual para planes pagos en dólares
+      <input name="budget" type="number" min="0" max="999.99" step="0.01" value="{{ '%.2f'|format(budget) }}" required>
+    </label>
+    <label>Límite diario general por usuario
+      <input name="daily_limit" type="number" min="0" max="1000" value="{{ user_default }}" required>
+    </label>
+    <p class="muted">Los respaldos se prueban en orden si un proveedor alcanza su cuota o se queda sin saldo. La pausa general detiene también los planes por clan. Las cuentas gratuitas de Groq y Gemini registran consultas y tokens. Marcá la facturación activa cuando corresponda para estimar el gasto de las claves generales. Los límites por persona y clan rigen para todos los proveedores.</p>
+    <button>Guardar configuración</button>
+  </form>
+</section>
+
+<section class="panel work-panel">
+  <h2>Consumo mensual por proveedor</h2>
+  <form method="get" class="form">
+    <label>Mes <input name="mes" type="month" value="{{ month }}" max="{{ current_month }}" required></label>
+    <label>Proveedor en el historial
+      <select name="proveedor"><option value="">Todos</option>
+        {% for name, provider in providers.items() %}<option value="{{ name }}" {% if provider_filter == name %}selected{% endif %}>{{ provider.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Clan de las cuentas
+      <select name="clan"><option value="">Todos los clanes</option>
+        {% for clan in clans %}<option value="{{ clan.tag }}" {% if clan_filter == clan.tag %}selected{% endif %}>{{ clan.name }} ({{ clan.tag }})</option>{% endfor %}
+      </select>
+    </label>
+    <label>Buscar cuenta <input name="usuario" value="{{ search }}" placeholder="Alias, tag o ID de consumo" maxlength="90"></label>
+    <label>Ordenar por <select name="orden">
+      <option value="tokens" {% if order == 'tokens' %}selected{% endif %}>Tokens</option>
+      <option value="costo" {% if order == 'costo' %}selected{% endif %}>Costo estimado</option>
+    </select></label>
+    <button class="secondary">Aplicar filtros</button>
+  </form>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Proveedor</th><th>Consultas</th><th>Entrada</th><th>Entrada en caché</th><th>Salida</th><th>Costo estimado</th><th>Imputado al presupuesto</th><th>Uso sin confirmar</th></tr></thead>
+    <tbody>{% for row in totals %}
+      <tr><td>{{ providers[row.provider].label }}</td><td>{{ row.calls }}</td><td>{{ row.input }}</td><td>{{ row.cached }}</td><td>{{ row.output }}</td><td>{{ money(row.estimated) }}</td><td>{{ money(row.budget) }}</td><td>{{ row.unconfirmed }}</td></tr>
+    {% else %}<tr><td colspan="8">Todavía no hay consultas en este mes.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="panel work-panel" id="planes-clan">
+  <h2>Consumo y plan por clan</h2>
+  <p>Elegí si el clan hereda el plan general, usa una sola ruta o cambia a los respaldos que le asignes. El presupuesto del clan aplica a las claves generales con facturación activa.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Clan</th><th>Consultas</th><th>Tokens</th><th>Costo estimado</th><th>Acceso y proveedores</th></tr></thead>
+    <tbody>
+    {% for clan in clans %}{% set plan = plans.get(clan.tag, {}) %}{% set chain = plan.get('order', []) %}<tr>
+      <td>{{ clan.name }} <small class="muted">{{ clan.tag }}</small><br><a href="{{ url_for('clan_ai_keys', clan=clan.tag) }}">Claves del clan</a></td><td>{{ clan.calls }}</td><td>{{ clan.tokens }}</td><td>{{ money(clan.estimated) }}</td>
+      <td><form method="post" class="form">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="clan"><input type="hidden" name="clan" value="{{ clan.tag }}">
+        <label class="check"><input name="enabled" type="checkbox" value="1" {% if clan.enabled %}checked{% endif %}> Habilitar IA</label>
+        <input name="daily_limit" type="number" min="1" max="10000" value="{{ clan.daily_limit or clan_default }}" aria-label="Límite diario de {{ clan.name }}" required>
+        <label>Modo del clan <select name="mode">
+          <option value="inherit" {% if plan.get('mode','inherit') == 'inherit' %}selected{% endif %}>Heredar configuración general</option>
+          <option value="fixed" {% if plan.get('mode') == 'fixed' %}selected{% endif %}>Proveedor fijo</option>
+          <option value="auto" {% if plan.get('mode') == 'auto' %}selected{% endif %}>Cambio automático</option>
+        </select></label>
+        {{ route_select('primary', 'Proveedor principal', chain[0]) }}
+        {{ route_select('next1', 'Primer respaldo automático', chain[1]) }}
+        {{ route_select('next2', 'Segundo respaldo automático', chain[2]) }}
+        <label>Tope mensual del clan (US$)
+          <input name="clan_budget" type="number" min="0" max="999.99" step="0.01" value="{{ '%.2f'|format(plan.budget / 1000000) if plan.get('budget') is not none else '' }}" placeholder="Solo aplica el tope general">
+        </label>
+        <button class="secondary">Guardar</button>
+      </form></td>
+    </tr>{% else %}<tr><td colspan="5">Todavía no hay clanes.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="panel work-panel">
+  <h2>Consumo y límites por cuenta</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Cuenta</th><th>Clanes</th><th>Consultas</th><th>Tokens</th><th>Costo estimado</th><th>Límite diario</th></tr></thead>
+    <tbody>
+    {% for user in users %}<tr>
+      <td>{{ user.label or 'Sin alias' }}<br><small class="muted">{{ 'WhatsApp' if user.platform == 'whatsapp' else 'Telegram' }} · <code>{{ user.actor[:12] }}</code></small></td>
+      <td>{{ user.clans }}</td><td>{{ user.calls }}</td><td>{{ user.tokens }}</td><td>{{ money(user.estimated) }}</td>
+      <td><form method="post" class="form">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="user">
+        <input type="hidden" name="platform" value="{{ user.platform }}"><input type="hidden" name="actor" value="{{ user.actor }}">
+        <input name="daily_limit" type="number" min="0" max="1000" value="{{ user_default if user.daily_limit is none else user.daily_limit }}" aria-label="Límite diario para {{ user.label or user.actor[:12] }}" required>
+        <div class="actions"><button class="secondary">Guardar</button>
+          {% if user.daily_limit is not none %}<button class="quiet" name="reset" value="1">Restaurar límite general</button>{% endif %}
+        </div>
+      </form></td>
+    </tr>{% else %}<tr><td colspan="6">Sin consultas para este filtro.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if page > 1 or has_next %}<nav class="actions" aria-label="Páginas de cuentas">
+    {% if page > 1 %}<a href="{{ url_for('admin_ai', mes=month, clan=clan_filter, usuario=search, orden=order, proveedor=provider_filter, pagina=page-1) }}">Anterior</a>{% endif %}
+    {% if has_next %}<a href="{{ url_for('admin_ai', mes=month, clan=clan_filter, usuario=search, orden=order, proveedor=provider_filter, pagina=page+1) }}">Siguiente</a>{% endif %}
+  </nav>{% endif %}
+</section>
+<section class="panel work-panel">
+  <h2>Últimas 30 consultas</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Hora de Uruguay</th><th>Clan</th><th>Cuenta</th><th>Proveedor</th><th>Estado</th><th>Entrada</th><th>Salida</th><th>Costo estimado</th></tr></thead>
+    <tbody>{% set status_labels = {'ok': 'Completada', 'invalid': 'Respuesta inválida', 'unknown': 'Uso sin confirmar', 'rejected': 'Rechazada', 'pending': 'En curso'} %}
+      {% for row in recent %}<tr>
+        <td>{{ row.when }}</td><td>{{ row.clan_name }}</td>
+        <td>{{ row.label or row.actor[:12] }} <small class="muted">{{ 'WhatsApp' if row.platform == 'whatsapp' else 'Telegram' }}</small></td>
+        <td>{{ providers[row.provider].label }} <small class="muted">· {{ 'Clave del clan' if row.key_source == 'propia' else 'Clave general' }}</small></td><td>{{ status_labels[row.status] }}
+          {% if row.fallbacks %}<small class="muted">· Cambio previo {{ row.fallbacks }}</small>{% endif %}
+          {% if row.http_status %}<small class="muted">· HTTP {{ row.http_status }}</small>{% endif %}</td>
+        <td>{{ row.input_tokens }}</td><td>{{ row.output_tokens }}</td><td>{{ money(row.estimated_cost) }}</td>
+      </tr>{% else %}<tr><td colspan="8">Sin consultas para este filtro.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "arena_icons.html" import icon %}
+{% block section_label %}Mi cuenta{% endblock %}
+{% block title %}Mi cuenta · ClashBot{% endblock %}
+{% block content %}
+<section class="hero"><div><h1>Mi cuenta</h1><p>Revisá tu perfil vinculado y migrá cuando cambies de clan.</p></div></section>
+<div class="arena-two-panels">
+<section class="panel work-panel">
+<header class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('user') }}</span><div><h2>{{ g.user.login }}</h2><small>Tu perfil</small></div></header>
+{% if not g.user.super %}
+<dl class="arena-facts">
+  <div><dt>Tag de jugador</dt><dd>{{ g.profile.player or 'Sin vincular' }}</dd></div>
+  <div><dt>Clan vinculado</dt><dd>{{ g.active_clan.name if g.active_clan else g.profile.clan or 'Sin vincular' }}</dd></div>
+  <div><dt>Rol activo</dt><dd>{{ 'Acceso al clan suspendido' if migration_notice else 'Líder' if g.clan_role == 'lider' else 'Co‑líder' if g.clan_role == 'sublider' else 'Jugador' if g.active_clan else 'Sin clan' }}</dd></div>
+</dl>
+{% endif %}
+<form class="form" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Contraseña actual<input type="password" name="actual" autocomplete="current-password" required></label>
+  <label>Nueva contraseña<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+  <button>Guardar y volver a iniciar sesión</button>
+</form>
+{% if discord_login_available %}
+  <h2>Inicio de sesión con Discord</h2>
+  {% if discord_linked %}<p class="muted">Discord está vinculado a esta cuenta.</p>
+  {% else %}<form class="form" method="post" action="{{ url_for('discord_link_account') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Confirmá tu contraseña actual<input type="password" name="actual" autocomplete="current-password" required></label>
+    <button class="secondary">Vincular Discord</button>
+  </form>{% endif %}
+{% endif %}
+</section>
+{% if not g.user.super %}
+<section class="panel work-panel" id="migracion">
+  <header class="arena-panel-heading"><span class="arena-stat-icon peach">{{ icon('shield') }}</span><div>
+    <h2>{{ 'Migración' if g.profile.player else 'Vincular perfil de Clash Royale' }}</h2>
+    <small>{{ 'Vinculá el nuevo clan con el mismo tag de jugador.' if g.profile.player else 'Ingresá los tags de tu jugador y tu clan.' }}</small>
+  </div></header>
+  {% if migration_notice %}<p class="notice" role="alert">{{ migration_notice }}</p>{% endif %}
+  {% if g.profile.player %}<p>Tu tag de jugador es <strong>{{ g.profile.player }}</strong>.</p>{% endif %}
+  <form class="form" method="post" action="{{ url_for('web_migration') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if not g.profile.player %}<label>Tag de jugador<input name="player" maxlength="16" autocapitalize="characters" required></label>{% endif %}
+    <label>{{ 'Tag del nuevo clan' if g.profile.player and g.profile.clan else 'Tag del clan' }}<input name="clan" maxlength="16" autocapitalize="characters" value="{{ g.profile.clan if session.get('membership') == 'retry' else '' }}" required></label>
+    <button>{{ 'Verificar y migrar' if g.profile.player else 'Verificar y vincular' }}</button>
+  </form>
+</section>
+{% endif %}
+</div>
+{% endblock %}

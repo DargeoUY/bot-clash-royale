@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block section_label %}Premios{% endblock %}
+{% block title %}Premios · {{ clan.name }}{% endblock %}
+{% block content %}
+<section class="hero"><div><h1>Premios</h1><p>Anunciá ganadores de {{ clan.name }} por WhatsApp, Discord y Telegram.</p></div></section>
+{% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+<div class="grid reward-layout">
+  <section class="panel work-panel">
+    <h2>{{ 'Editar premio' if choice else 'Nuevo premio' }}</h2>
+    <form class="form" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="id" value="{{ choice }}">
+      <label>Nombre del premio<input name="title" maxlength="64" value="{{ config.title }}" required></label>
+      <label>Ranking<select name="metric" required>{% for key,label in rankings.items() %}<option value="{{ key }}" {{ 'selected' if config.metric == key }}>{{ label }}</option>{% endfor %}</select></label>
+      <div class="grid">
+        <label>Cantidad de ganadores<select name="places">{% for count in range(1, 11) %}<option value="{{ count }}" {{ 'selected' if config.places == count }}>{{ count }} {{ 'puesto' if count == 1 else 'puestos' }}</option>{% endfor %}</select></label>
+        <label>Puntaje mínimo (0 para desactivar)<input name="minimum" type="number" min="0" max="10000000" value="{{ config.minimum }}" required></label>
+      </div>
+      <fieldset class="reward-group">
+        <legend>Mensaje para los ganadores</legend>
+        <label>Premios por puesto<textarea name="prizes" maxlength="260" rows="3" placeholder="Primer premio&#10;Segundo premio">{{ config.prizes }}</textarea><small>Escribí un premio por línea, empezando por el primer puesto.</small></label>
+        <label>Texto de despedida<textarea name="ending" maxlength="210" rows="2">{{ config.ending }}</textarea></label>
+        <details><summary>Personalizar encabezado y formato de cada ganador</summary>
+        {% raw %}<p class="muted">Variables del anuncio: {premio}, {clan}, {ranking}, {desde}, {hasta}, {minimo}. Para cada ganador: {puesto}, {jugador}, {tag}, {puntaje}, {distincion}.</p>{% endraw %}
+        <label>Encabezado<textarea name="intro" maxlength="210" rows="3">{{ config.intro }}</textarea></label>
+        <label>Línea por ganador<input name="line" maxlength="115" value="{{ config.line }}" required></label>
+        </details>
+        <label class="check-row"><input type="checkbox" name="no_winner" value="1" {{ 'checked' if config.no_winner }}> Avisar aunque no haya ganadores</label>
+        <label>Mensaje si nadie alcanza el mínimo<textarea name="empty" maxlength="210" rows="2">{{ config.empty }}</textarea></label>
+      </fieldset>
+      <fieldset class="reward-group">
+        <legend>Por dónde se anuncia</legend>
+        {% if clan.discord %}<label>Canal de Discord<select name="discord"><option value="">No publicar en Discord</option>{% for channel in discord_targets %}<option value="{{ channel.id }}" {{ 'selected' if config.discord == channel.id }}>#{{ channel.name }}</option>{% endfor %}{% if config.discord and config.discord not in (discord_targets|map(attribute='id')|list) %}<option value="{{ config.discord }}" selected>Canal guardado · {{ config.discord }}</option>{% endif %}</select>{% if not discord_targets %}<small>No se pudieron cargar los canales de texto del servidor.</small>{% endif %}</label>{% else %}<p class="muted">Discord sin vincular.</p>{% endif %}
+        <label class="check-row"><input type="checkbox" name="whatsapp" value="1" {{ 'checked' if config.whatsapp }} {{ 'disabled' if not wa_ready }}> WhatsApp · {{ 'grupo vinculado' if wa_ready else 'sin vincular' }}</label>
+        <label class="check-row"><input type="checkbox" name="telegram" value="1" {{ 'checked' if config.telegram }} {{ 'disabled' if not clan.telegram }}> Telegram · {{ 'grupo vinculado' if clan.telegram else 'sin vincular' }}</label>
+      </fieldset>
+      <fieldset class="reward-group">
+        <legend>Cuándo se anuncia</legend>
+        <label class="check-row"><input type="checkbox" name="automatic" value="1" {{ 'checked' if config.automatic }}> Publicar al cierre del período</label>
+        <label>Hora en Uruguay para el envío automático<select name="hour">{% for hour in range(24) %}<option value="{{ hour }}" {{ 'selected' if config.hour == hour }}>{{ "%02d:00"|format(hour) }}</option>{% endfor %}</select></label>
+      </fieldset>
+      <label>Fecha del cierre para vista previa o envío manual<input type="date" name="cutoff" value="{{ cutoff or '' }}" min="{{ oldest }}" max="{{ today }}"></label>
+      <p class="muted">Si dejás la fecha vacía, se usa el cierre más reciente del ranking elegido. El envío manual usa la última configuración guardada.</p>
+      <div class="actions">
+        <button type="submit" name="action" value="save">Guardar premio</button>
+        <button class="secondary" type="submit" name="action" value="preview">Vista previa</button>
+        {% if choice %}<button class="secondary" type="submit" name="action" value="publish">Publicar premio guardado</button>{% endif %}
+      </div>
+    </form>
+  </section>
+  <div class="release-stack">
+    {% if message is not none %}<section class="panel work-panel"><h2>Vista previa</h2><pre class="message-preview">{{ message }}</pre></section>{% endif %}
+    <section class="panel work-panel">
+      <div class="section-top"><h2>Premios del clan</h2><a class="button secondary" href="{{ url_for('clan_rewards', clan=clan.tag) }}">Nuevo premio</a></div>
+      {% for rule in rules %}<p><a href="{{ url_for('clan_rewards', clan=clan.tag, id=rule.id) }}">{{ rule.title }}</a> · {{ rankings[rule.metric] }}{% if rule.automatic %} · Automático{% endif %}</p>{% else %}<p class="muted">Todavía no hay premios guardados.</p>{% endfor %}
+    </section>
+    {% if recent %}
+    <section class="panel work-panel"><h2>Anuncios de este premio</h2>
+      <div class="table-wrap"><table><thead><tr><th>Cierre</th><th>Ganadores</th><th>Destinos enviados</th></tr></thead><tbody>
+        {% for entry in recent %}<tr><td>{{ entry.cutoff }}</td><td>{{ entry.winners }}</td><td>{{ entry.delivered }}</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

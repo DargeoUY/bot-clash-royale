@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block section_label %}Catálogo de cartas{% endblock %}
+{% block title %}Nombres de cartas · Configuración{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('admin_panel') }}">← Configuración</a>
+<section class="hero">
+  <div>
+    <h1>Nombres de cartas</h1>
+    <p>El bot usa automáticamente el nombre en español disponible. Tus correcciones tienen prioridad en la web y en los mensajes de los bots.</p>
+  </div>
+</section>
+<section class="panel work-panel">
+  <form class="card-search" method="get">
+    <label>Buscar una carta
+      <input type="search" name="q" value="{{ search }}" maxlength="80" placeholder="Nombre o ID">
+    </label>
+    <button type="submit">Buscar</button>
+    {% if search %}<a class="button secondary" href="{{ url_for('admin_cards') }}">Ver todas</a>{% endif %}
+  </form>
+</section>
+{% if cards %}
+<div class="card-catalog">
+  {% for card in cards %}
+  <article class="panel work-panel card-editor" id="carta-{{ card.id }}">
+    <div class="card-editor-info">
+      {% if card.image %}
+      <img class="card-editor-image" src="{{ card.image }}" alt="{{ card.name }}" width="68" height="95" loading="lazy">
+      {% else %}<div class="card-editor-image card-editor-placeholder">Sin imagen</div>{% endif %}
+      <div>
+        <h2>{{ card.name }}</h2>
+        <p class="muted">{{ card.name_en }} · #{{ card.id }}</p>
+        {% if card.custom_name %}
+        <p class="muted">Nombre automático: {{ card.name_es or card.name_en }}</p>
+        {% elif not card.name_es %}
+        <p class="muted">Traducción pendiente</p>
+        {% endif %}
+      </div>
+    </div>
+    <form class="form" action="{{ url_for('admin_card_update', card_id=card.id) }}" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="q" value="{{ search }}">
+      <label for="nombre-{{ card.id }}">Nombre visible</label>
+      <input id="nombre-{{ card.id }}" name="name" value="{{ card.name }}" maxlength="{{ name_limit }}" required>
+      <div class="actions">
+        <button type="submit" name="action" value="save">Guardar</button>
+        {% if card.custom_name %}
+        <button class="secondary" type="submit" name="action" value="reset" formnovalidate>Restaurar automático</button>
+        {% endif %}
+      </div>
+    </form>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<p class="notice">No encontré cartas con ese nombre o ID.</p>
+{% endif %}
+{% endblock %}

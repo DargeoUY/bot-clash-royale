@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "arena_icons.html" import icon %}
+{% block section_label %}Avisos{% endblock %}
+{% block title %}Avisos del clan · {{ clan.name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div><h1>Avisos del clan</h1><p>Configurá el podio y los avisos de inactividad de tu clan.</p></div>
+</section>
+{% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+<div class="arena-two-panels">
+  <section class="panel work-panel">
+    <header class="arena-panel-heading">
+      <span class="arena-stat-icon">{{ icon('bell') }}</span><div><h2>Publicaciones e inactividad</h2><small>{{ clan.name }}</small></div>
+    </header>
+    <form class="form reports-form" id="reports-form" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="inactivity_controls" value="1">
+      <input type="hidden" name="ranking_controls" value="1">
+      <fieldset>
+        <legend>Rankings</legend>
+        <label class="check"><input type="checkbox" name="include_rankings" value="1" {{ 'checked' if include_rankings }}> Incluir podio y mazos</label>
+        <label class="check"><input type="checkbox" name="automatic" value="1" {{ 'checked' if config.automatic }}> Publicar al cierre de semana y mes</label>
+        <details class="report-rankings" {{ 'open' if not config.metrics or error }}>
+          <summary>Rankings, podio, mazos y destinos</summary>
+          <div class="report-field-grid">
+            <section aria-label="Rankings que se publican">
+              {% for metric,label in metrics.items() %}
+              <label class="check"><input type="checkbox" name="metrics" value="{{ metric }}" {{ 'checked' if metric in config.metrics }}> {{ label }}</label>
+              {% endfor %}
+            </section>
+            <section aria-label="Destinos">
+              {% if clan.discord %}
+              <label>ID del canal de ganadores en Discord<input name="discord" value="{{ config.discord }}" inputmode="numeric" maxlength="22"></label>
+              {% else %}<p class="muted">Discord sin vincular.</p>{% endif %}
+              <label class="check"><input type="checkbox" name="telegram" value="1" {{ 'checked' if config.telegram }} {{ 'disabled' if not clan.telegram }}> Grupo de Telegram</label>
+              <label class="check"><input type="checkbox" name="whatsapp" value="1" {{ 'checked' if config.whatsapp }} {{ 'disabled' if not wa }}> Grupo de WhatsApp</label>
+            </section>
+          </div>
+          <p class="muted">Los cierres automáticos se anuncian desde las 08:00 del día siguiente, hora de Uruguay.</p>
+        </details>
+      </fieldset>
+      <fieldset>
+        <legend>Avisos de inactividad</legend>
+        <label class="check"><input type="checkbox" name="inactive_discord" value="1" {{ 'checked' if config.inactivity }} {{ 'disabled' if not clan.discord }}> Discord{{ ' · Sin vincular' if not clan.discord }}</label>
+        {% if clan.discord %}
+        <label id="inactive-discord-channel">ID del canal privado en Discord<input name="inactivity" value="{{ config.inactivity }}" inputmode="numeric" maxlength="22"></label>
+        {% endif %}
+        <label class="check"><input type="checkbox" name="inactive_telegram" value="1" {{ 'checked' if config.inactive_telegram }} {{ 'disabled' if not clan.telegram }}> Telegram{{ ' · Sin vincular' if not clan.telegram }}</label>
+        <label class="check"><input type="checkbox" name="inactive_whatsapp" value="1" {{ 'checked' if config.inactive_whatsapp }} {{ 'disabled' if not wa }}> WhatsApp{{ ' · Sin vincular' if not wa }}</label>
+        <label>Días sin actividad para generar un aviso<input type="number" name="inactive_days" min="1" max="90" value="{{ config.inactive_days }}" required></label>
+      </fieldset>
+      <label>Fecha de corte para «Publicar ahora»<input type="date" name="day" min="{{ oldest }}" max="{{ today }}" value="{{ cut }}"></label>
+      <div class="actions">
+        <button name="action" value="save">Guardar configuración</button>
+        <button class="secondary" id="report-publish" name="action" value="publish">Publicar ahora</button>
+      </div>
+    </form>
+  </section>
+  <section class="panel work-panel">
+    <header class="arena-panel-heading">
+      <span class="arena-stat-icon">{{ icon('monitor') }}</span><div><h2>Vista previa de avisos</h2><small>En WhatsApp se menciona al jugador vinculado si está en el grupo. En los demás casos se usa su nombre.</small></div>
+    </header>
+    <div class="report-previews" id="inactivity-preview" aria-live="polite">
+      {% for platform, label, selected in [
+        ('discord', 'Discord', config.inactivity), ('telegram', 'Telegram', config.inactive_telegram),
+        ('whatsapp', 'WhatsApp · Grupo del clan', config.inactive_whatsapp)] %}
+      <article class="notice-example" data-report-platform="{{ platform }}" {{ 'hidden' if not selected }}>
+        <strong>{{ label }}</strong>
+        <p>{{ '@Jugador de ejemplo' if platform == 'whatsapp' else 'Jugador de ejemplo' }} lleva <span data-report-days>{{ config.inactive_days }}</span> días sin actividad registrada.</p>
+        {% if platform == 'whatsapp' %}<p>Otro jugador lleva <span data-report-days>{{ config.inactive_days }}</span> días sin actividad registrada.</p>{% endif %}
+      </article>
+      {% endfor %}
+      <p class="muted" id="inactivity-preview-empty" {{ 'hidden' if config.inactivity or config.inactive_telegram or config.inactive_whatsapp }}>Avisos de inactividad desactivados.</p>
+    </div>
+    <p class="muted report-preview-note">Ejemplo de inactividad. Cambiar los controles actualiza la vista previa.</p>
+  </section>
+</div>
+{% if recent %}
+<section class="panel work-panel">
+  <h2>Envíos recientes</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Aviso</th><th>Destino</th><th>Estado</th></tr></thead>
+    <tbody>
+      {% for job in recent %}<tr>
+        <td>{{ metrics.get(job.kind, 'Premio' if job.kind == 'reward' else 'Jugador inactivo') }}</td><td>{{ job.platform|capitalize }}</td>
+        <td>{{ 'Enviado' if job.sent == 1 else 'Vencido' if job.expires <= now else 'Cancelado' if job.sent == -1 else 'Pendiente' }}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,62 @@
+#overview-date-dialog {
+  width: min(calc(100% - 2rem), 25rem);
+  background: var(--panel, var(--surface));
+  box-shadow: 0 18px 65px #0005;
+}
+#overview-date-dialog form { display: grid; gap: .85rem; }
+#overview-date-dialog .overview-calendar { gap: .2rem; }
+#overview-date-dialog .calendar-day {
+  aspect-ratio: 1;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  border-radius: .45rem;
+  padding: 0;
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+#overview-date-dialog .calendar-day:hover:not(:disabled) { background: var(--wash); }
+#overview-date-dialog .calendar-day[aria-pressed=true] { background: var(--accent); color: var(--on-accent, white); }
+#overview-date-dialog .calendar-day:disabled { opacity: .35; }
+.activity-filters { display: flex; align-items: flex-end; flex-wrap: wrap; }
+.activity-filters > label { flex: 1 1 8rem; }
+.activity-filter-actions { display: flex !important; flex-wrap: nowrap; align-items: stretch; }
+.activity-filter-actions > * { white-space: nowrap; }
+.column-help { cursor: help; text-decoration: underline dotted; text-underline-offset: .25em; }
+.column-tooltip {
+  display: none;
+  position: fixed;
+  z-index: 20;
+  inset: auto max(1rem, calc((100vw - 30rem) / 2)) 1rem;
+  padding: .75rem 1rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  box-shadow: 0 4px 24px #0004;
+  font-weight: 500;
+  white-space: normal;
+}
+.column-help:hover .column-tooltip, .column-help:focus .column-tooltip { display: block; }
+.clan-history-grid { margin-block: 1rem; }
+.clan-history-chart svg { width: 100%; height: auto; display: block; }
+.clan-history-chart circle { fill: var(--accent); }
+.chart-dates, .clan-position-list { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+.clan-position-list dd { margin-left: 0; font-weight: 700; }
+.tournament-entry { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+.tournament-entry .table-wrap { max-height: 20rem; overflow: auto; }
+.form .check-row { display: flex; align-items: center; gap: .65rem; }
+.form .check-row input { width: auto; min-height: 0; margin: 0; }
+.reward-group { border: 1px solid var(--line); border-radius: .65rem; padding: .8rem; display: grid; gap: .65rem; min-width: 0; }
+.reward-group legend { font-weight: 700; padding-inline: .35rem; }
+.reward-group textarea { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; padding: .6rem; width: 100%; }
+.reward-group details[open] > label { margin-top: .55rem; }
+.arena-activity .activity-filters { display: flex; }
+.activity-filter-actions { margin-top: 0; }
+.clan-history-grid, .reward-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reward-layout { align-items: start; }
+@media (max-width: 850px) {
+  .clan-history-grid, .reward-layout { grid-template-columns: minmax(0, 1fr); }
+}

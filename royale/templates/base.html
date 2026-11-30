@@ -1,0 +1,48 @@
+{% from "arena_icons.html" import icon %}
+<!doctype html>
+<html lang="es-UY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}ClashBot{% endblock %}</title>
+  {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='royale.css') }}">{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='panel-updates.css') }}">
+  {% block scripts %}<script src="{{ url_for('static', filename='royale.js') }}" defer></script>{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}{{ ' release-shell' if g.user else '' }}">
+{% macro nav_item(url, label, symbol) %}
+<a href="{{ url }}" title="{{ label }}" class="rail-link" data-rail-item {% if request.path|urlencode == url %}aria-current="page"{% endif %}><span aria-hidden="true" class="rail-icon">{{ icon(symbol) }}</span><span class="rail-label">{{ label }}</span></a>
+{% endmacro %}
+{% if g.user %}
+<aside class="release-rail" aria-label="Navegación">
+  <a class="rail-brand rail-link" href="{{ url_for('index') }}" aria-label="ClashBot"><span class="rail-icon" aria-hidden="true">{{ icon('crown') }}</span><span class="rail-label">ClashBot</span></a>
+  <button type="button" id="rail-toggle" class="quiet rail-toggle" aria-controls="release-nav" aria-expanded="false">Menú</button>
+  <nav id="release-nav">
+    {% if g.active_clan or g.user.super %}{{ nav_item(url_for('index'), 'Lobby', 'grid') }}{% endif %}
+    {% if g.active_clan %}
+    {% set key = g.active_clan.tag %}
+    <div class="rail-clan-context" title="{{ g.active_clan.name }} · {{ key }}"><span class="rail-icon">{{ icon('shield') }}</span><span class="rail-label"><strong>{{ g.active_clan.name }}</strong><small>{{ key }}</small></span></div>
+    {{ nav_item(url_for('dashboard', clan=key), 'Resumen', 'monitor') }}
+    {{ nav_item(url_for('clan_tournaments', clan=key), 'Torneos', 'trophy') }}
+    {% if g.clan_permissions.activity %}{{ nav_item(url_for('clan_activity', clan=key), 'Actividad', 'trend') }}{% endif %}
+    {% if g.clan_permissions.rankings %}{{ nav_item(url_for('dashboard', clan=key, _anchor='rankings'), 'Rankings', 'trophy') }}{% endif %}
+    {{ nav_item(url_for('dashboard', clan=key, _anchor='guerra'), 'Guerra del río', 'swords') }}
+    {% if g.clan_permissions.missions or g.clan_permissions.launch %}{{ nav_item(url_for('clan_missions', clan=key), 'Misiones', 'flag') }}{% endif %}
+    {% if g.user.super or g.clan_role == 'lider' %}{{ nav_item(url_for('clan_permissions', clan=key), 'Configuración', 'settings') }}{% endif %}
+    {% if g.clan_permissions.alerts %}{{ nav_item(url_for('clan_reports', clan=key), 'Avisos', 'bell') }}{{ nav_item(url_for('clan_rewards', clan=key), 'Premios', 'trophy') }}{% endif %}
+    {% if g.clan_permissions.audit %}{{ nav_item(url_for('clan_audit', clan=key), 'Registro del clan', 'list') }}{% endif %}
+    {% endif %}
+    {% if g.user.super %}{{ nav_item(url_for('admin_panel'), 'Superadmin', 'shield') }}{% endif %}
+    <div class="rail-divider"></div>
+    {{ nav_item(url_for('account'), 'Mi cuenta', 'user') }}
+  </nav>
+  <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="quiet rail-link" title="Salir"><span class="rail-icon" aria-hidden="true">{{ icon('logout') }}</span><span class="rail-label">Salir</span></button></form>
+</aside>
+<header class="release-top"><div class="release-location">{{ icon('shield') }}<strong>{{ g.active_clan.name if g.active_clan and request.endpoint not in ('index', 'account') else 'ClashBot' }}</strong>{% if self.section_label()|trim %}<span class="muted">›</span><span id="release-section">{% block section_label %}{% endblock %}</span>{% endif %}</div><button class="quiet theme-button" id="site-theme" type="button" aria-pressed="false">Modo oscuro</button></header>
+{% endif %}
+<main class="shell content">
+  {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{% extends "login.html" %}
+{% block title %}Continuar a Discord · ClashBot{% endblock %}
+{% block auth_form %}
+<div class="auth-form">
+  <h1>Continuar a Discord</h1>
+  <p>Autorizá el acceso en Discord para volver a ClashBot.</p>
+  <a class="button" id="discord-continue" href="{{ authorization_url }}">Abrir Discord</a>
+</div>
+{% endblock %}
+{% block login_invites %}{% endblock %}

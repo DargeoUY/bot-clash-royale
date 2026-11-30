@@ -1,0 +1,5 @@
+{% if captcha %}
+<div class="cf-turnstile" data-sitekey="{{ captcha.key }}" data-action="{{ captcha.action }}"
+     data-size="compact" data-theme="auto" data-language="es"></div>
+<noscript><p class="notice">Activá JavaScript para completar la verificación de seguridad.</p></noscript>
+{% endif %}

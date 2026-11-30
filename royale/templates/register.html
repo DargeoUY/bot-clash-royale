@@ -1,0 +1,35 @@
+{% extends "login.html" %}
+{% from "arena_icons.html" import icon %}
+{% block title %}Crear cuenta · ClashBot{% endblock %}
+{% block auth_form %}
+<div class="registration-heading">
+  <h1>{{ 'Completá tu registro' if with_discord else 'Crear cuenta' }}</h1>
+  {% if with_discord %}<p class="discord-connected">{{ icon('discord') }} Discord autorizado</p>{% endif %}
+  <p class="muted">Ingresá los dos tags para vincular tu jugador al clan en el que jugás.</p>
+</div>
+{% if not with_discord %}
+  {% if discord_login_available %}
+  <a class="button arena-discord register-discord" href="{{ url_for('discord_login', registro=1) }}">{{ icon('discord') }} Registrarme con Discord</a>
+  <p class="registration-separator">O completá el registro con usuario y contraseña</p>
+  {% else %}
+  <p class="muted registration-discord-hint">El registro con Discord se habilita al configurar la conexión del panel.</p>
+  {% endif %}
+{% endif %}
+<form class="form auth-form" method="post" action="{{ url_for('register', metodo='discord' if with_discord else None) }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+  <div class="grid registration-tags">
+    <label>Tag del clan<input name="clan" value="{{ fields.get('clan','') }}" maxlength="16" autocapitalize="characters" spellcheck="false" placeholder="#TAGDELCLAN" required><small class="muted">En la ficha de tu clan.</small></label>
+    <label>Tag de jugador<input name="player" value="{{ fields.get('player','') }}" maxlength="16" autocapitalize="characters" spellcheck="false" placeholder="#TAGDEJUGADOR" required><small class="muted">Debajo del nombre de tu perfil.</small></label>
+  </div>
+  {% if not with_discord %}
+  <label>Usuario<input name="login" value="{{ fields.get('login', '') }}" minlength="3" maxlength="40" autocomplete="username" required></label>
+  <label>Contraseña<input name="password" type="password" minlength="12" maxlength="160" autocomplete="new-password" required></label>
+  <label>Confirmar contraseña<input name="password_confirmation" type="password" minlength="12" maxlength="160" autocomplete="new-password" required></label>
+  {% include "turnstile_widget.html" %}
+  {% endif %}
+  <button class="arena-submit" type="submit">{{ 'Vincular clan y entrar' if with_discord else 'Crear cuenta' }}</button>
+</form>
+<a class="back register-back" href="{{ url_for('index') }}">← Volver al inicio de sesión</a>
+{% endblock %}
+{% block login_invites %}{% endblock %}

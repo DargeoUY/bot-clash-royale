@@ -1,0 +1,20 @@
+{% macro actions(invites, compact=false) %}
+<div class="invite-actions">
+  {% for slug, name, initial in [('discord','Discord','D'),('telegram','Telegram','T')] %}
+  {% if invites[slug] %}
+  <a class="button invite-button" href="{{ invites[slug] }}" target="_blank" rel="noopener noreferrer">
+    <span class="service-icon {{ slug }}" aria-hidden="true">{{ initial }}</span><span>Invitar a {{ name }}</span><span class="invite-arrow" aria-hidden="true">↗︎</span>
+  </a>
+  {% else %}
+  <button class="button invite-button" type="button" disabled>
+    <span class="service-icon {{ slug }}" aria-hidden="true">{{ initial }}</span><span>Invitar a {{ name }}</span><span class="invite-arrow" aria-hidden="true">↗︎</span>
+  </button>
+  {% endif %}
+  {% endfor %}
+</div>
+{% if not invites.discord or not invites.telegram %}
+<p class="invite-note">Las invitaciones pendientes están en desarrollo. Un desarrollador desactivó esta función temporalmente.</p>
+{% elif not compact %}
+<p class="invite-note">Después de invitar un bot, vinculalo al clan desde <strong>Configurar conexiones</strong>.</p>
+{% endif %}
+{% endmacro %}

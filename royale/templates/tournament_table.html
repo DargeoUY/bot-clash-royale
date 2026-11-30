@@ -1,0 +1,6 @@
+{% if event.data.rows %}
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Puesto</th><th scope="col">Jugador</th><th scope="col">Puntaje</th></tr></thead>
+<tbody>{% for entry in event.data.rows %}<tr><td>{{ entry.rank }}</td><td>{{ entry.name }}</td><td>{{ entry.score }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="muted">{{ 'La API todavía no informó posiciones.' if event.observed else 'Todavía no hay una lectura de la API.' }}</p>{% endif %}

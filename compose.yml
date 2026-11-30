@@ -1,0 +1,41 @@
+x-python: &python
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_PATH: /app/data/royale.sqlite3
+  volumes:
+    - royale-data:/app/data
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *python
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-18080}:18080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18080/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  worker:
+    <<: *python
+    command: ["python", "worker.py"]
+    depends_on:
+      web:
+        condition: service_healthy
+  whatsapp:
+    build: ./bridge
+    environment:
+      BRIDGE_URL: http://web:18080
+      BRIDGE_KEY: "${BRIDGE_KEY:?Generá BRIDGE_KEY en .env}"
+      WA_DATA: /app/data/whatsapp
+    volumes:
+      - whatsapp-data:/app/data/whatsapp
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  royale-data:
+  whatsapp-data:

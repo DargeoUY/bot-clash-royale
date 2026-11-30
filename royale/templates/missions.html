@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% from "arena_icons.html" import icon %}
+{% block section_label %}Misiones{% endblock %}
+{% block title %}Misiones diarias · {{ clan.name }}{% endblock %}
+{% block content %}
+<section class="hero"><div><h1>Misiones</h1><p>Desafíos del clan y avance de la jornada.</p></div></section>
+<nav class="arena-tabs" aria-label="Secciones de misiones" data-arena-tabs>
+  {% if clan.permissions.missions %}<a href="#mision-hoy" aria-current="page">Misión de hoy</a>{% endif %}
+  {% if manager %}<a href="#configurar-mision">Configurar misión</a>{% endif %}
+  {% if manager or clan.permissions.launch %}<a href="#misiones-indicadas">{{ 'Indicar por fecha' if manager else 'Misiones indicadas' }}</a>{% endif %}
+</nav>
+{% if clan.permissions.missions %}
+<div id="mision-hoy" data-arena-pane>
+  <div class="arena-two-panels">
+  <section class="panel work-panel">
+    <header class="arena-panel-heading"><span class="arena-stat-icon peach">{{ icon('flag') }}</span><div><h2>Misión de hoy</h2><small>{{ today[8:] }}/{{ today[5:7] }}/{{ today[:4] }}</small></div></header>
+    {% if mission %}
+    <p class="mission-today-title"><strong>{{ catalog[mission.template][0] }}</strong> <span class="pill">+{{ mission.points }} puntos base por jugador</span></p>
+    <p class="muted">{{ mission_requirements(catalog[mission.template]) }}</p>
+    <div class="mission-today-progress"><progress max="{{ mission.goal }}" value="{{ completed_total }}" aria-label="Avance de la misión"></progress><strong>{{ completed_total }} / {{ mission.goal }} jugadores</strong></div>
+    {% elif assignments and assignments[0].day == today %}<p class="notice">La misión de hoy está pendiente de ejecución.</p>
+    {% elif config.enabled %}<p class="notice">La misión aparecerá cuando el bot la prepare.</p>
+    {% else %}<p class="notice">Activá las misiones para abrir el desafío del día.</p>{% endif %}
+  </section>
+    <section class="panel work-panel">
+      <header class="arena-panel-heading"><span class="arena-stat-icon">{{ icon('calendar') }}</span><div><h2>Apertura y avisos</h2><small>Hora de Uruguay</small></div></header>
+      <dl class="arena-facts"><div><dt>Apertura de la misión</dt><dd>08:00</dd></div><div><dt>Avances si hay nuevos jugadores que cumplieron</dt><dd>14:00 y 21:00</dd></div></dl>
+    </section>
+  </div>
+{% if participants %}
+<section class="panel work-panel"><h2>Participación en la misión</h2>
+  <div class="table-wrap"><table><thead><tr><th>Jugador</th><th>Avance</th><th>Estado</th><th>Premio</th></tr></thead><tbody>
+    {% for person in participants %}<tr><td>{{ person.name }} · {{ person.tag }}</td>
+      <td>{% for label,value,goal in person.goals %}{{ value }} / {{ goal }} {{ label }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+      <td>{{ 'Cumplió' if person.recorded or person.qualifies else 'En camino' if person.started else 'Pendiente' }}</td><td>{{ person.points }} pts</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+</div>
+{% endif %}
+{% if manager %}
+<div id="configurar-mision" data-arena-pane>
+  <section class="panel work-panel">
+    <h2>Configurar misión</h2>
+    <p>Cada jugador que cumple gana los puntos base en Participación semanal y mensual. Si el clan alcanza la meta, gana un 20% extra por cada vez que completa el objetivo, hasta duplicar los puntos base. En misiones mixtas cuenta el objetivo con menor avance.</p>
+    {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+    <form class="form" method="post" action="{{ url_for('clan_missions', clan=clan.tag, _anchor='configurar-mision') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="check"><input type="checkbox" name="enabled" value="1" {{ 'checked' if config.enabled }}> Activar misiones diarias</label>
+      <fieldset class="mission-picker">
+        <legend>Próxima misión</legend>
+        <p class="muted">La elección se usa cada día. Si la misión de hoy ya está abierta, el cambio se aplica a la siguiente.</p>
+        <div class="mission-modes">
+          <label><input type="radio" name="mission_mode" value="fixed"{% if choice.mode == 'fixed' %} checked{% endif %} required> Misión fija</label>
+          <label><input type="radio" name="mission_mode" value="random"{% if choice.mode != 'fixed' %} checked{% endif %}> Misión aleatoria</label>
+        </div>
+        <p class="muted">Abrí una tarjeta para ver cómo se cumple. Elegí una misión fija o marcá las que pueden salir sorteadas.</p>
+        <div class="mission-catalog">
+          {% for slug, template in catalog.items() %}
+          {% set title = template[0] %}
+          <article class="mission-card">
+            <details>
+              <summary>
+                <span><strong>{{ title }}</strong><small>{{ mission_requirements(template) }}</small></span>
+              </summary>
+              <ul>
+                {% for step in mission_steps(template) %}<li>{{ step }}</li>{% endfor %}
+              </ul>
+              {% if mission_steps(template)|length > 1 %}<p class="muted">Cumplí los dos objetivos el mismo día.</p>{% endif %}
+            </details>
+            <div class="mission-card-choice">
+              <label class="mission-fixed">
+                <input type="radio" name="mission_fixed" aria-label="Elegir {{ title }}" value="{{ slug }}"{% if choice.fixed == slug %} checked{% endif %}>
+                <span>Elegir misión fija</span>
+              </label>
+              <label class="mission-pool">
+                <input type="checkbox" name="mission_pool" aria-label="Incluir {{ title }} en el sorteo" value="{{ slug }}"{% if slug in choice.pool %} checked{% endif %}>
+                <span>Incluir en el sorteo</span>
+              </label>
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+        <p class="muted">Las misiones de guerra se abren cuando el bot registra actividad de guerra para ese día.</p>
+      </fieldset>
+      <label>Jugadores necesarios para la meta<input name="goal" type="number" min="1" max="50" value="{{ config.goal }}" required></label>
+      <label>Puntos base por jugador<input name="points" type="number" min="1" max="50" value="{{ config.points }}" required></label>
+      <fieldset>
+        <legend>Destinos de los avisos</legend>
+        <p class="muted">Al abrirse una misión, estos destinos reciben los objetivos, la meta del clan y el premio.</p>
+        {% if clan.telegram %}<label class="check"><input type="checkbox" name="telegram" value="1" {{ 'checked' if config.telegram }}> Grupo vinculado de Telegram</label>{% else %}<p class="muted">Telegram sin grupo vinculado.</p>{% endif %}
+        {% if wa and clan.wa_enabled and clan.wa_group %}<label class="check"><input type="checkbox" name="whatsapp" value="1" {{ 'checked' if config.whatsapp }}> Grupo vinculado de WhatsApp</label>{% else %}<p class="muted">WhatsApp sin grupo vinculado.</p>{% endif %}
+        {% if clan.discord %}
+        <label>Canal de Discord<input name="discord_channel" inputmode="numeric" maxlength="20" value="{{ config.discord_channel or '' }}" aria-describedby="channel-help"></label>
+        <p class="muted" id="channel-help">Copiá el ID de un canal de texto del servidor vinculado. El bot necesita permiso para ver el canal y enviar mensajes. Dejá el campo vacío para desactivar avisos en Discord.</p>
+        {% else %}<p class="muted">Discord sin servidor vinculado.</p>{% endif %}
+      </fieldset>
+      <div class="actions">
+        <button>Guardar configuración</button>
+        <a class="text-link" href="{{ url_for('channels', clan=clan.tag) }}">Configurar conexiones</a>
+      </div>
+    </form>
+  </section>
+</div>
+{% endif %}
+{% if manager or clan.permissions.launch %}
+<section class="panel work-panel" id="misiones-indicadas" data-arena-pane>
+  <h2>Misiones indicadas</h2>
+  {% if manager %}
+  <p>Indicá una misión por fecha para que el sublíder pueda abrirla. En esas fechas el bot espera la ejecución desde el panel.</p>
+  <form class="form" method="post" action="{{ url_for('mission_delegation', clan=clan.tag) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="schedule">
+    <label>Fecha<input type="date" name="day" min="{{ next_date }}" value="{{ next_date }}" required></label>
+    <label>Misión<select name="template" required>
+      <option value="" selected disabled>Elegí una misión</option>
+      {% for slug, template in catalog.items() %}<option value="{{ slug }}">{{ template[0] }} · {{ mission_requirements(template) }}</option>{% endfor %}
+    </select></label>
+    <div class="actions"><button type="submit">Indicar misión</button></div>
+  </form>
+  {% endif %}
+  {% if assignments %}
+  <ul>
+    {% for assignment in assignments %}
+    {% set template = catalog.get(assignment.template) %}
+    {% set needs_war = template and (template[3] or template[4]) and not assignment.war_ready %}
+    {% set ready = template and can_launch and assignment.day == today and not needs_war %}
+    <li>
+      <strong>{{ template[0] if template else assignment.template }}</strong> · <time datetime="{{ assignment.day }}">{{ assignment.day[8:] }}/{{ assignment.day[5:7] }}/{{ assignment.day[:4] }}</time>
+      {% if template %}<p>{{ mission_requirements(template) }}</p>{% endif %}
+      {% if assignment.opened %}<p class="muted">Misión abierta.</p>
+      {% else %}
+      {% if not config.enabled %}<p class="muted">El líder debe activar las misiones diarias.</p>
+      {% elif assignment.day != today or not can_launch %}<p class="muted">Disponible en la fecha indicada desde las 08:00, hora de Uruguay.</p>
+      {% elif needs_war %}<p class="muted">Disponible cuando el bot registre actividad de guerra de hoy.</p>{% endif %}
+      {% if ready or manager %}
+      <form class="actions" method="post" action="{{ url_for('mission_delegation', clan=clan.tag) }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="assignment" value="{{ assignment.id }}">
+        {% if ready %}<button type="submit" name="action" value="launch">Ejecutar misión</button>{% endif %}
+        {% if manager %}<button type="submit" class="secondary" name="action" value="cancel">Cancelar indicación</button>{% endif %}
+      </form>
+      {% endif %}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Todavía no hay misiones indicadas para hoy o los próximos días.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
