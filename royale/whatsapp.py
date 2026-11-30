@@ -193,7 +193,7 @@ def reply(store, info, data, secret, chats):
             ORDER BY expires DESC,clan LIMIT 1
         """, (*peers, phone, lid, phone, now)).fetchone()
         registered_count = db.execute("SELECT count(*) FROM clans").fetchone()[0] if direct else 0
-    if direct and command == "recuperar":
+    if direct and command == "recuperar" and re.fullmatch(r"[A-Za-z0-9_-]{24}", payload):
         from .account_security import approve_whatsapp
         verified_groups = data.get("recovery_groups")
         groups = verified_groups if isinstance(verified_groups, list) else []
