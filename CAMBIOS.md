@@ -82,3 +82,9 @@
 - Configuración del clan incorpora designación de veteranos y permisos individuales por rol. El lobby muestra las misiones indicadas y las invitaciones configuradas.
 - Los comandos de registro abren el registro web. WhatsApp confirma el número desde Mi cuenta mediante un código temporal.
 - La vinculación de Discord abre OAuth automáticamente y muestra los datos de configuración necesarios.
+
+### Grupo administrado de WhatsApp
+
+- Al conectar el QR de un clan sin grupo, el puente crea un grupo y guarda su ID para reutilizarlo tras una reconexión.
+- Canales y mensajes permite guardar descripción y foto JPG o PNG del grupo. Los líderes y co‑líderes con teléfono verificado se promueven cuando ya están en el grupo.
+- El puente avisa por privado a los integrantes sin registro completo. SQLite conserva la hora del primer aviso confirmado. Pasados 30 minutos se revisan de nuevo el registro y el padrón antes de retirar a la persona.

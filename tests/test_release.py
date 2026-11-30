@@ -116,6 +116,32 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("catálogo anterior", response.text)
         self.assertEqual(self.client.get(self.path).status_code, 200)
 
+    def test_managed_whatsapp_group_claim_reuse_and_grace(self):
+        endpoint = "/integraciones/whatsapp/gestionar-grupo"
+        self.store.set_settings({"public_url": "https://clashbot.example.test"})
+        number = str(10**10 + 5550100)
+        group = "77@g.us"
+
+        def bridge(action, **fields):
+            return self.client.post(endpoint, headers={"Authorization": "Bearer " + "b" * 48},
+                                    json=dict(clan=CLAN, generation=0, action=action, **fields))
+
+        self.assertIsNone(bridge("prepare").json["group"])
+        with self.store.db(write=True) as db:
+            db.execute("UPDATE clans SET wa_group=NULL WHERE tag=?", (CLAN,))
+        self.assertTrue(bridge("prepare").json["create"])
+        self.assertFalse(bridge("prepare").json.get("create"))
+        self.assertEqual(bridge("created", group=group).json["group"], group)
+        self.assertEqual(bridge("prepare").json["group"], group)
+        self.assertEqual(bridge("check", group=group, phone=number).json["action"], "warn")
+        self.assertEqual(bridge("warned", group=group, phone=number).status_code, 200)
+        self.assertEqual(bridge("check", group=group, phone=number).json["action"], "keep")
+        with self.store.db(write=True) as db:
+            db.execute("UPDATE wa_group_warnings SET warned=?", (self.now - 1801,))
+        self.assertEqual(bridge("check", group=group, phone=number).json["action"], "remove")
+        self.assertEqual(bridge("left", group=group, phone=number).status_code, 200)
+        self.assertEqual(bridge("check", group=group, phone=number).json["action"], "warn")
+
     def test_tournament_schedule_shared_snapshot_and_public_revocation(self):
         self.login(self.client)
         self.store.set_settings({"public_url": "https://example.test"})

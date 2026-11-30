@@ -78,3 +78,9 @@ Estas reglas se aplican a las versiones, forks y proyectos que reutilicen ClashB
 - La vinculación inicial del perfil requiere una prueba de control del mazo activo. El servidor elige cuatro cartas que el jugador posee y que no aparecen en la lectura inicial, vincula el reto al navegador y a los dos tags, y consume la prueba al guardar la cuenta. El ranking histórico conserva sus mazos de batallas.
 - La recuperación no cambia los roles. Discord exige OAuth de la cuenta vinculada y pertenencia al servidor del clan. WhatsApp exige el número registrado, el grupo vinculado comprobado por el puente y una confirmación enviada al bot por privado. Ambas rutas invalidan las sesiones al cambiar la contraseña.
 - El vencimiento por inactividad se comprueba en SQLite. Solo la señal de interacción del navegador renueva la sesión, nunca el refresco de rankings. En cada inicio de sesión se comprueba la pertenencia y se cargan los permisos vigentes. Una sincronización posterior que confirma la salida bloquea el acceso al clan.
+
+## Grupo creado por el bot de WhatsApp
+
+- `bridge/managed_group.mjs` gestiona únicamente el grupo aprovisionado por ClashBot. Conservá su registro en SQLite y el diario de creación del puente. Un grupo que el líder vinculó manualmente queda fuera de la moderación automática.
+- Solo se promueven números verificados asociados a un líder o co‑líder web del mismo clan y que está en el padrón. Se preservan los administradores existentes.
+- La gracia de 30 minutos empieza después del aviso privado. Antes de retirar, reconfirmá el grupo, el participante no administrador, el padrón reciente y el registro web. Los participantes sin número resoluble requieren revisión manual.

@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import makeWASocket, { Browsers, DisconnectReason, generateMessageIDV2, useMultiFileAuthState } from "@whiskeysockets/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
+import { syncManagedGroup } from "./managed_group.mjs";
 import { messageInput, contactIds, groupHasContact, isSelfChat } from "./whatsapp_input.mjs";
 
 process.umask(0o077);
@@ -330,6 +331,11 @@ async function update(info) {
     } catch {
       entry.groupTime = Date.now() + 15000;
     }
+  }
+  if (entry.state === "conectado" && Date.now() >= (entry.nextManaged || 0)) {
+    entry.nextManaged = Date.now() + 60000;
+    const task = await syncManagedGroup(entry, api, active).then(() => null, error => error);
+    if (task) console.warn("La gestión del grupo de " + entry.clan + " no se pudo sincronizar.");
   }
   await publish(entry);
   if (Date.now() >= (entry.nextMission || 0)) {

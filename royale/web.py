@@ -20,7 +20,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.wsgi import ClosingIterator
 
 from .backups import NOTICE_DAYS, expiring_history, safe_name, save_clan_history, save_full_database
-from . import account_security, ai_routing, card_catalog, clan_ai, discord_oauth, missions, participation_rules, player_verification, reports, rewards, suggestions, turnstile, web_profiles
+from . import wa_group_management, account_security, ai_routing, card_catalog, clan_ai, discord_oauth, missions, participation_rules, player_verification, reports, rewards, suggestions, turnstile, web_profiles
 from .card_catalog import IMAGE_ORIGIN
 from .decks import add_podium_decks, game_deck_url, shared_deck
 from .whatsapp import reply as whatsapp_reply
@@ -46,7 +46,7 @@ SETTING_FIELDS = {
     "telegram_token": "Token del bot Telegram",
 }
 SECRET_FIELDS = {"royale_key", "discord_token", "discord_oauth_secret", "telegram_token"}
-EXTERNAL = {"discord_hook", "telegram_hook", "bridge_desired", "bridge_status", "bridge_command", "bridge_missions", "bridge_reports", "bridge_suggestions"}
+EXTERNAL = {"bridge_manage_group", "discord_hook", "telegram_hook", "bridge_desired", "bridge_status", "bridge_command", "bridge_missions", "bridge_reports", "bridge_suggestions"}
 LOGIN = re.compile(r"[a-z0-9_.-]{3,40}")
 MIGRATION_NOTICE = "Ya no pertenecés a ese clan. Por favor, ingresá el tag de tu nuevo clan."
 
@@ -1815,6 +1815,17 @@ def create_app(config=None):
         if request.method == "POST":
             action = request.form.get("action", "")
             platform = request.form.get("platform", "")
+            if platform == "whatsapp" and action == "managed-settings":
+                upload = request.files.get("group_photo")
+                photo = upload.stream.read(wa_group_management.PHOTO_LIMIT + 1) if upload and upload.filename else None
+                try:
+                    with store.db(write=True) as db:
+                        wa_group_management.settings(db, clan, request.form.get("group_description", ""), photo)
+                        audit(db, "Actualizó la foto o descripción del grupo de WhatsApp", clan)
+                    flash("Configuración del grupo guardada.")
+                except ValueError as exc:
+                    flash(str(exc))
+                return redirect(url_for("channels", clan=clan, _anchor="whatsapp"))
             with store.db(write=True) as db:
                 if platform in ("discord", "telegram") and action == "link":
                     code = secrets.token_urlsafe(21)
@@ -1977,7 +1988,9 @@ def create_app(config=None):
                 entry["principal"] = deck
                 entry["copy_url"] = game_deck_url(deck["cards"]) if deck else None
         invites = invite_urls(cfg, telegram_code=code if platform == "telegram" and code else "lobby")
-        return render_template("channels.html", clan=info, invite=invites["discord"], tg_target=invites["telegram"],
+        with store.db() as db:
+            managed = db.execute("SELECT description,group_id FROM wa_managed_groups WHERE clan=?", (clan,)).fetchone()
+        return render_template("channels.html", managed=managed, clan=info, invite=invites["discord"], tg_target=invites["telegram"],
                                code=code, platform=platform, suggestion_phone=suggestion_phone,
                                discord_mode=discord_mode, discord_modes=discord_modes, preview_metrics=preview_metrics,
                                discord_metric=discord_metric, selected_player=selected_player, roster=roster,
@@ -2098,6 +2111,8 @@ def create_app(config=None):
         key = app.config["BRIDGE_KEY"]
         if not key or len(key) < 32 or not hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {key}"):
             abort(401)
+
+    wa_group_management.register(app, store, bridge_auth)
 
     @app.get("/integraciones/whatsapp/sesiones")
     def bridge_desired():

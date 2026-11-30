@@ -20,8 +20,15 @@
   <section class="panel integration" id="whatsapp">
     <header><span class="arena-stat-icon mint">{{ icon('link') }}</span><div><h2>WhatsApp</h2><span class="muted">{{ 'Activado' if clan.wa_enabled else 'Sin vincular' }}</span></div></header>
     <p class="notice">Usá un número nuevo y dedicado para el bot. La conexión con WhatsApp utiliza una integración no oficial.</p>
+    <form class="form" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="platform" value="whatsapp">
+      <label>Descripción del grupo<textarea name="group_description" maxlength="512">{{ managed.description if managed else '' }}</textarea></label>
+      <label>Foto del grupo (JPG o PNG hasta 160 KB)<input type="file" name="group_photo" accept="image/jpeg,image/png"></label>
+      <button name="action" value="managed-settings">Guardar foto y descripción</button>
+    </form>
     {% if wa and clan.wa_enabled %}
-    <p>Escaneá el QR desde <strong>Dispositivos vinculados</strong> en tu teléfono. Luego elegí el grupo.</p>
+    <p>Escaneá el QR desde <strong>Dispositivos vinculados</strong> en tu teléfono. Al conectarse, ClashBot crea y vincula el grupo si el clan todavía no tiene uno.</p>
     <div id="wa" data-source="{{ url_for('whatsapp_status', clan=clan.tag) }}">
       <p id="wa-status" class="muted" role="status">Esperando al puente…</p><img id="wa-qr" width="210" height="210" alt="QR para vincular WhatsApp" hidden>
       <form id="wa-group" method="post" hidden>
